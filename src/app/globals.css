@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --accent: 198 244 50;
+  --accent2: 61 217 193;
+  color-scheme: dark;
+}
+
+html, body { background: #0E0F11; color: #F5F6F7; }
+body { font-family: Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+/* Kiosk: no accidental text selection, callouts or double-tap zoom */
+.kiosk { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; overscroll-behavior: none; }
+.kiosk input, .kiosk textarea { -webkit-user-select: text; user-select: text; }
+
+input::placeholder, textarea::placeholder { color: #6F757D; }
+input[type='date']::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink-950; }
+  .btn-primary { @apply btn bg-accent text-ink-950 hover:brightness-110 active:brightness-95; }
+  .btn-secondary { @apply btn border border-ink-700 bg-ink-850 text-fog-100 hover:bg-ink-800; }
+  .btn-ghost { @apply btn text-fog-300 hover:bg-ink-800; }
+  .btn-danger { @apply btn border border-[#5A2A24] text-[#F59A8F] hover:bg-[#2A1714]; }
+  .field { @apply w-full rounded-lg border border-ink-700 bg-ink-950 px-3 text-[15px] text-fog-100 focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent; }
+  .label { @apply text-[13px] font-semibold text-fog-300; }
+  .card { @apply rounded-2xl border border-ink-750 bg-ink-850; }
+  .kfield { @apply h-16 w-full rounded-[14px] border border-ink-700 bg-ink-850 px-5 text-xl text-fog-100 focus:border-2 focus:border-accent focus:outline-none; }
+}

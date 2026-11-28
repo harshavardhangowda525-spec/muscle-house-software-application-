@@ -1,0 +1,288 @@
+// Infinity Gym OS — local SQLite schema.
+// Money is stored as integer paise. Calendar dates (membership start/expiry,
+// date of birth, terms effective date) are stored as ISO "YYYY-MM-DD" strings
+// so they never shift with time zones.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id                    String    @id @default(cuid())
+  fullName              String
+  phone                 String // display form, e.g. 98450 12345
+  normalizedPhone       String // 10 digits, no country code
+  email                 String?
+  dateOfBirth           String?
+  address               String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  extraFields           String? // JSON for future owner-approved fields
+  possibleDuplicate     Boolean   @default(false)
+  duplicateResolvedAt   DateTime?
+  archivedAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  enquiries        Enquiry[]
+  memberships      Membership[]
+  termsAcceptances TermsAcceptance[]
+  documents        Document[]
+  notes            StaffNote[]
+
+  @@index([normalizedPhone])
+  @@index([fullName])
+  @@index([createdAt])
+}
+
+model MembershipPlan {
+  id                  String   @id @default(cuid())
+  name                String
+  description         String   @default("")
+  duration            Int
+  durationUnit        String   @default("MONTHS") // DAYS | WEEKS | MONTHS | YEARS
+  originalPricePaise  Int
+  finalPricePaise     Int
+  registrationFeePaise Int     @default(0)
+  taxBasisPoints      Int      @default(0) // 1800 = 18%
+  facilities          String   @default("[]") // JSON string[]
+  services            String   @default("[]")
+  benefits            String   @default("[]")
+  isActive            Boolean  @default(true)
+  isFeatured          Boolean  @default(false)
+  displayOrder        Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  enquiries   Enquiry[]
+  memberships Membership[]
+
+  @@index([isActive, displayOrder])
+}
+
+model Enquiry {
+  id                     String    @id @default(cuid())
+  enquiryReference       String    @unique
+  customerId             String
+  interestedPlanId       String?
+  interestedPlanSnapshot String? // JSON snapshot of plan + price at enquiry time
+  status                 String    @default("NEW") // NEW | INTERESTED | FOLLOW_UP | READY | CONVERTED | CLOSED
+  source                 String    @default("KIOSK") // KIOSK | STAFF
+  submissionKey          String?   @unique
+  archivedAt             DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  convertedAt            DateTime?
+
+  customer         Customer          @relation(fields: [customerId], references: [id])
+  interestedPlan   MembershipPlan?   @relation(fields: [interestedPlanId], references: [id])
+  memberships      Membership[]
+  termsAcceptances TermsAcceptance[]
+  documents        Document[]
+  notes            StaffNote[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([customerId])
+}
+
+model Membership {
+  id                   String    @id @default(cuid())
+  membershipReference  String    @unique
+  customerId           String
+  enquiryId            String?
+  planId               String
+  planSnapshot         String // JSON snapshot: name, duration, unit, prices, benefits
+  basePricePaise       Int
+  discountPaise        Int
+  registrationFeePaise Int
+  taxPaise             Int
+  payableAmountPaise   Int
+  startDate            String
+  expiryDate           String
+  membershipStatus     String    @default("PENDING_PAYMENT") // PENDING_PAYMENT | AWAITING_VERIFICATION | ACTIVE | EXPIRED | CANCELLED
+  activatedAt          DateTime?
+  cancelledAt          DateTime?
+  cancelReason         String?
+  guardianName         String?
+  guardianPhone        String?
+  guardianConsentAt    DateTime?
+  submissionKey        String?   @unique
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  customer         Customer          @relation(fields: [customerId], references: [id])
+  enquiry          Enquiry?          @relation(fields: [enquiryId], references: [id])
+  plan             MembershipPlan    @relation(fields: [planId], references: [id])
+  payments         Payment[]
+  termsAcceptances TermsAcceptance[]
+  documents        Document[]
+  notes            StaffNote[]
+
+  @@index([membershipStatus])
+  @@index([customerId])
+  @@index([expiryDate])
+  @@index([createdAt])
+}
+
+model Payment {
+  id                   String    @id @default(cuid())
+  membershipId         String
+  amountPaise          Int
+  paymentMethod        String    @default("UPI") // UPI | CASH | CARD | OTHER
+  transactionReference String?
+  status               String    @default("PENDING") // NOT_INITIATED | PENDING | AWAITING_VERIFICATION | VERIFIED | REJECTED | CANCELLED
+  submittedAt          DateTime?
+  verifiedAt           DateTime?
+  verifiedById         String?
+  verificationNote     String?
+  rejectedAt           DateTime?
+  rejectedReason       String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  membership Membership @relation(fields: [membershipId], references: [id])
+  verifiedBy AdminUser? @relation(fields: [verifiedById], references: [id])
+
+  @@index([status])
+  @@index([membershipId])
+  @@index([verifiedAt])
+}
+
+model TermsVersion {
+  id               String    @id @default(cuid())
+  version          String    @unique
+  title            String    @default("Terms and Conditions")
+  content          String
+  effectiveDate    String
+  status           String    @default("DRAFT") // DRAFT | PUBLISHED | RETIRED
+  isActive         Boolean   @default(false)
+  isMaterialChange Boolean   @default(true)
+  isDemo           Boolean   @default(false)
+  publishedAt      DateTime?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  acceptances TermsAcceptance[]
+
+  @@index([isActive])
+}
+
+model TermsAcceptance {
+  id               String   @id @default(cuid())
+  customerId       String
+  enquiryId        String?
+  membershipId     String?
+  termsVersionId   String
+  context          String   @default("REGISTRATION") // ENQUIRY | REGISTRATION
+  acceptedAt       DateTime @default(now())
+  acceptanceStatus String   @default("ACCEPTED") // ACCEPTED | SUPERSEDED
+  guardianName     String?
+
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  enquiry      Enquiry?     @relation(fields: [enquiryId], references: [id])
+  membership   Membership?  @relation(fields: [membershipId], references: [id])
+  termsVersion TermsVersion @relation(fields: [termsVersionId], references: [id])
+
+  @@index([customerId])
+  @@index([termsVersionId])
+}
+
+model Document {
+  id                 String   @id @default(cuid())
+  customerId         String
+  enquiryId          String?
+  membershipId       String?
+  documentType       String // ENQUIRY_FORM | MEMBERSHIP_REGISTRATION
+  fileName           String
+  filePath           String // relative to the documents directory
+  statusAtGeneration String
+  generatedById      String?
+  generatedAt        DateTime @default(now())
+
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  enquiry    Enquiry?    @relation(fields: [enquiryId], references: [id])
+  membership Membership? @relation(fields: [membershipId], references: [id])
+
+  @@index([documentType])
+  @@index([generatedAt])
+}
+
+model StaffNote {
+  id           String   @id @default(cuid())
+  customerId   String
+  enquiryId    String?
+  membershipId String?
+  note         String
+  createdById  String
+  createdAt    DateTime @default(now())
+
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  enquiry    Enquiry?    @relation(fields: [enquiryId], references: [id])
+  membership Membership? @relation(fields: [membershipId], references: [id])
+  createdBy  AdminUser   @relation(fields: [createdById], references: [id])
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  username     String    @unique
+  displayName  String
+  passwordHash String
+  role         String    @default("STAFF") // OWNER | STAFF
+  isActive     Boolean   @default(true)
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions AdminSession[]
+  notes    StaffNote[]
+  payments Payment[]
+  audits   AuditLog[]
+}
+
+model AdminSession {
+  id          String   @id @default(cuid())
+  tokenHash   String   @unique
+  adminUserId String
+  expiresAt   DateTime
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id              String   @id @default(cuid())
+  administratorId String?
+  action          String
+  entityType      String
+  entityId        String?
+  changeSummary   String   @default("")
+  timestamp       DateTime @default(now())
+
+  administrator AdminUser? @relation(fields: [administratorId], references: [id])
+
+  @@index([timestamp])
+  @@index([entityType, entityId])
+}
+
+model ApplicationSetting {
+  key       String   @id
+  value     String // JSON
+  updatedAt DateTime @updatedAt
+}
+
+model ReferenceCounter {
+  key   String @id
+  value Int    @default(0)
+}
