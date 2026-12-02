@@ -42,6 +42,7 @@ export default function KioskApp() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [termsReminder, setTermsReminder] = useState(false);
   const [idleLeft, setIdleLeft] = useState<number | null>(null);
   const lastActivity = useRef(Date.now());
   const scrollTerms = useTermsScroll();
@@ -63,7 +64,7 @@ export default function KioskApp() {
   /** Wipe everything the customer entered and go back to the welcome screen. */
   const reset = useCallback(() => {
     setS(fresh());
-    setErrors({}); setError(null); setBusy(false); setConfirmCancel(false); setIdleLeft(null);
+    setErrors({}); setError(null); setBusy(false); setConfirmCancel(false); setIdleLeft(null); setTermsReminder(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     window.scrollTo(0, 0);
     loadConfig(); // pick up price/terms/branding changes made by staff
@@ -335,16 +336,22 @@ export default function KioskApp() {
                 <TermsBody terms={terms} />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-6">
-                <label className="flex flex-1 cursor-pointer items-center gap-4 rounded-2xl border border-ink-700 py-3.5 pl-3.5 pr-5 text-lg">
-                  <input type="checkbox" checked={s.accepted} onChange={(e) => setS((p) => ({ ...p, accepted: e.target.checked }))} className="h-8 w-8 flex-none accent-[rgb(var(--accent))]" />
+                <label className={`flex flex-1 cursor-pointer items-center gap-4 rounded-2xl py-3.5 pl-3.5 pr-5 text-lg transition ${termsReminder && !s.accepted ? 'border-2 border-[#F0786A] bg-[#2A1714]' : 'border border-ink-700'}`}>
+                  <input type="checkbox" checked={s.accepted} aria-invalid={termsReminder && !s.accepted} aria-describedby={termsReminder && !s.accepted ? 'terms-reminder' : undefined}
+                    onChange={(e) => { setS((p) => ({ ...p, accepted: e.target.checked })); if (e.target.checked) setTermsReminder(false); }} className="h-8 w-8 flex-none accent-[rgb(var(--accent))]" />
                   I have read and accept the gym terms and conditions (v{terms.version}){guardianNeeded(cfg, s.details.dateOfBirth) === 'required' && !isEnq ? ', with my guardian’s consent' : ''}
                 </label>
-                {isEnq && !cfg.enquiryRequiresTerms ? (
-                  <BigButton onClick={submitEnquiry} disabled={busy}>{busy ? <Spinner /> : s.accepted ? 'Accept & submit enquiry' : 'Submit without accepting'}</BigButton>
-                ) : (
-                  <BigButton onClick={isEnq ? submitEnquiry : submitRegistration} disabled={!s.accepted || busy}>{busy ? <Spinner /> : isEnq ? 'Accept & submit' : 'Confirm & continue'}</BigButton>
-                )}
+                <BigButton disabled={busy} onClick={() => {
+                  // Terms must be accepted to continue; remind the customer instead of silently blocking.
+                  if (!s.accepted) { setTermsReminder(true); return; }
+                  if (isEnq) submitEnquiry(); else submitRegistration();
+                }}>{busy ? <Spinner /> : isEnq ? 'Accept & submit enquiry' : 'Confirm & continue'}</BigButton>
               </div>
+              {termsReminder && !s.accepted && (
+                <p id="terms-reminder" role="alert" className="-mt-2 flex items-center gap-2 text-[17px] font-semibold text-[#F59A8F]">
+                  <Icon name="alert" className="h-5 w-5" /> You missed this step — please tick the box to accept the terms and conditions before continuing.
+                </p>
+              )}
               {!scrollTerms.reachedEnd && <p className="-mt-2 text-sm text-fog-600">Scroll to read all terms.</p>}
             </>
           )}

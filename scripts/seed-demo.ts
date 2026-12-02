@@ -82,7 +82,7 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
   const daysAgo = (n: number) => new Date(Date.now() - n * 86400000 - Math.floor(Math.random() * 8) * 3600000);
 
   for (let i = 0; i < 6; i++) {
-    const e = await createKioskEnquiry({ details: details(i), planId: plans[i % plans.length].id, acceptTerms: i % 2 === 0, termsVersionId: i % 2 === 0 ? terms.id : null, submissionKey: key() });
+    const e = await createKioskEnquiry({ details: details(i), planId: plans[i % plans.length].id, acceptTerms: true, termsVersionId: terms.id, submissionKey: key() });
     const statuses = ['NEW', 'INTERESTED', 'FOLLOW_UP', 'READY', 'NEW', 'CLOSED'];
     await prisma.enquiry.update({ where: { id: e.enquiryId }, data: { status: statuses[i], createdAt: daysAgo(i * 3 + 1) } });
     await generateEnquiryPdf(e.enquiryId);
