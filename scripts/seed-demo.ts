@@ -37,6 +37,7 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
   const s0 = await getSettings();
   const realCustomers = await prisma.customer.count();
   if (realCustomers > 0 && !s0.demoMode) fail('This database already contains customer records and is not in demo mode. Demo data will not be mixed with production records. Use a separate data directory for demonstrations.');
+  if (realCustomers > 0 && flag('skip-if-present')) { console.log('[Gym OS] Demo data already present — skipping seed.'); await prisma.$disconnect(); return; }
   if (realCustomers > 0 && !flag('force')) fail('Demo data already present. Use --force to add more, or reset with db:init-production.');
 
   const { createPlan } = await import('../src/server/services/plans');
@@ -53,10 +54,10 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
 
   let adminId = (await prisma.adminUser.findFirst({ where: { role: 'OWNER' } }))?.id;
   if (!adminId) {
-    const pw = 'Demo' + crypto.randomBytes(6).toString('hex');
+    const pw = process.env.GYM_OS_DEMO_PASSWORD || 'Demo' + crypto.randomBytes(6).toString('hex');
     const u = await createAdminUser({ username: 'demo-owner', displayName: 'Demo Owner', password: pw, role: 'OWNER' });
     adminId = u.id;
-    console.log(`\n[Gym OS] Demo owner account: username "demo-owner", password "${pw}" (demo installation only).`);
+    console.log(process.env.GYM_OS_DEMO_PASSWORD ? '\n[Gym OS] Demo owner account "demo-owner" created with the configured password.' : `\n[Gym OS] Demo owner account: username "demo-owner", password "${pw}" (demo installation only).`);
   }
 
   if ((await prisma.membershipPlan.count()) === 0) {

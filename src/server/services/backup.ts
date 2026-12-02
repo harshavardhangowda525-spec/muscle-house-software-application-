@@ -7,7 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { prisma, resetDbConnection, ensureDbReady, withWriteLock } from '../db';
 import { audit } from '../audit';
 import { AppError } from '../errors';
-import { paths, safeJoin } from '../env';
+import { paths, safeJoin, isCloudPreview } from '../env';
 import { getSettings } from '../settings';
 import { logError, logInfo } from '../log';
 
@@ -51,7 +51,12 @@ async function exclusive<T>(fn: () => Promise<T>): Promise<T> {
  * Creates a consistent backup ZIP: SQLite snapshot via `VACUUM INTO` (safe during
  * concurrent writes), uploads, generated documents and application configuration.
  */
+function assertLocal() {
+  if (isCloudPreview()) throw new AppError('Backup and restore are part of the on-premises installation and are disabled in this cloud preview.', 403, 'CLOUD_PREVIEW');
+}
+
 export async function createBackup(kind: BackupKind, adminId?: string): Promise<{ fileName: string; size: number; externalCopy: string | null }> {
+  assertLocal();
   return exclusive(() => createBackupUnlocked(kind, adminId));
 }
 
@@ -196,6 +201,7 @@ function replaceDir(target: string, zip: AdmZip, prefix: string) {
  * available as the safety backup.
  */
 export async function restoreBackup(fileName: string, adminId: string): Promise<{ safetyBackup: string }> {
+  assertLocal();
   return exclusive(async () => {
     const abs = backupPath(fileName);
     await validateBackup(abs);
@@ -234,6 +240,7 @@ function runMigrations() {
 
 /** Accept an uploaded backup ZIP (e.g. from external storage) into the backups folder after validation. */
 export async function importUploadedBackup(buf: Buffer, adminId: string): Promise<string> {
+  assertLocal();
   if (buf.length > 2 * 1024 * 1024 * 1024) throw new AppError('Backup file is too large.', 413);
   if (buf.subarray(0, 2).toString('latin1') !== 'PK') throw new AppError('This file is not a ZIP backup.', 422);
   const name = `gym-os-backup-${stamp()}-uploaded.zip`;

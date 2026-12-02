@@ -1,12 +1,15 @@
 import { pageAdmin } from '@/server/page-auth';
 import { listBackupFiles } from '@/server/services/backup';
 import { getSettings } from '@/server/settings';
-import { paths } from '@/server/env';
+import { paths, isCloudPreview } from '@/server/env';
 import { PageHeader } from '@/components/admin/ui';
 import { BackupManager } from './manager';
 
 export default async function BackupPage() {
   await pageAdmin('OWNER');
+  if (isCloudPreview()) {
+    return (<><PageHeader title="Backup & restore" /><div className="card p-6 text-sm leading-relaxed text-fog-300">This is the online <strong>cloud preview</strong>. Backup &amp; restore (consistent database snapshots, external USB/NAS copies, validated restore) runs on the gym’s own reception computer in the real installation, and is disabled here.</div></>);
+  }
   const [list, s] = await Promise.all([Promise.resolve(listBackupFiles()), getSettings()]);
   return (
     <>

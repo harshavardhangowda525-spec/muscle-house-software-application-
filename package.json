@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/prepare-env.mjs && next dev -H 0.0.0.0 -p 3000",
     "build": "node scripts/prepare-env.mjs && prisma generate && next build",
+    "vercel-build": "prisma generate && tsx scripts/seed-demo.ts --skip-if-present && next build",
     "start": "node scripts/prepare-env.mjs && node server.mjs",
     "db:migrate": "node scripts/prepare-env.mjs && prisma migrate deploy",
     "db:init": "node scripts/prepare-env.mjs && tsx scripts/init-db.ts",
