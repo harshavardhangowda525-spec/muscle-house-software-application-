@@ -82,6 +82,11 @@ describe('enquiry workflow', () => {
     expect(parseSnapshot(e.interestedPlanSnapshot)?.breakdown.payableAmountPaise).toBe(531000);
   });
 
+  it('refuses to save an enquiry until the published terms are accepted', async () => {
+    await expect(createKioskEnquiry({ details: details('No Tick'), planId: quarterlyId, acceptTerms: false, submissionKey: key() })).rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
+    await expect(createKioskEnquiry({ details: details('Stale Terms'), acceptTerms: true, termsVersionId: 'old-version', submissionKey: key() })).rejects.toMatchObject({ code: 'TERMS_CHANGED' });
+  });
+
   it('rejects lookup with a wrong reference or wrong phone without revealing which', async () => {
     await expect(lookupForContinuation({ phone, reference: 'GYM-ENQ-2026-9999' }, '10.0.0.1')).rejects.toMatchObject({ code: 'NO_MATCH' });
     await expect(lookupForContinuation({ phone: '9999999999', reference: ref }, '10.0.0.1')).rejects.toMatchObject({ code: 'NO_MATCH' });
@@ -201,8 +206,8 @@ describe('new registration & payments', () => {
 describe('duplicates and updated terms', () => {
   it('flags customers sharing a mobile number without merging them', async () => {
     const phone = nextPhone();
-    await createKioskEnquiry({ details: details('Sibling One', phone), submissionKey: key() });
-    await createKioskEnquiry({ details: details('Sibling Two', phone), submissionKey: key() });
+    await createKioskEnquiry({ details: details('Sibling One', phone), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
+    await createKioskEnquiry({ details: details('Sibling Two', phone), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
     const rows = await prisma.customer.findMany({ where: { normalizedPhone: phone } });
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.possibleDuplicate)).toBe(true);
@@ -252,7 +257,8 @@ describe('recovery from interrupted operations', () => {
   });
 
   it('handles simultaneous kiosk submissions with unique references', async () => {
-    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => createKioskEnquiry({ details: details('Parallel ' + String.fromCharCode(65 + i)), submissionKey: key() })));
+    const tid = await activeTermsId();
+    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => createKioskEnquiry({ details: details('Parallel ' + String.fromCharCode(65 + i)), acceptTerms: true, termsVersionId: tid, submissionKey: key() })));
     expect(new Set(results.map((r) => r.enquiryReference)).size).toBe(12);
   });
 });
@@ -304,7 +310,7 @@ describe('backup and restore', () => {
     const v = await validateBackup(backupPath(b.fileName));
     expect(v.manifest.files['database/gym.sqlite']).toBeTruthy();
     // Change data after the backup, then restore.
-    await createKioskEnquiry({ details: details('After Backup'), submissionKey: key() });
+    await createKioskEnquiry({ details: details('After Backup'), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
     expect(await prisma.enquiry.count()).toBe(enquiriesAtBackup + 1);
     const r = await restoreBackup(b.fileName, adminId);
     expect(r.safetyBackup).toMatch(/safety/);

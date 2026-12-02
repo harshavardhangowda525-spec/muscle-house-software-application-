@@ -122,7 +122,7 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
           <F label="Warning shown for (seconds)"><input type="number" min={5} max={60} className="field h-11" value={s.kiosk.warningSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, warningSeconds: Number(e.target.value) })} /></F>
           <F label="Return to welcome after finishing (seconds)"><input type="number" min={10} max={300} className="field h-11" value={s.kiosk.completionResetSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, completionResetSeconds: Number(e.target.value) })} /></F>
         </div>
-        <Toggle label="Require customers to accept the gym terms before an enquiry can be saved" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { requireTermsAcceptance: v })} />
+        <Toggle label="Pause kiosk enquiries until official terms are published (once terms are published, every enquiry and registration must accept them)" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { requireTermsAcceptance: v })} />
       </Section>
 
       <Section title="Minors" sub="Only enable if the gym accepts members under the age below. Date of birth must be shown on the form for age checks to work.">
