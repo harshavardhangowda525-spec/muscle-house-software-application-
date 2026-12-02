@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { AppError } from '../errors';
 import { paths, safeJoin } from '../env';
+import { prisma } from '../db';
 
 export type UploadArea = 'branding' | 'payment-qr';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -25,6 +26,8 @@ export async function saveImageUpload(file: File, area: UploadArea): Promise<str
   const dir = path.join(paths.uploads, area);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(safeJoin(dir, name), buf, { mode: 0o640 });
+  // Also kept in the database so it survives on hosts without persistent disk (cloud preview).
+  await prisma.applicationSetting.upsert({ where: { key: `upload:${area}:${name}` }, create: { key: `upload:${area}:${name}`, value: buf.toString('base64') }, update: { value: buf.toString('base64') } });
   return name;
 }
 
@@ -35,7 +38,19 @@ export function uploadPath(area: UploadArea, name: string): string {
   return abs;
 }
 
+/** Make sure an uploaded file exists on local disk, restoring it from the database copy if needed. */
+export async function ensureUploadOnDisk(area: UploadArea, name: string | null): Promise<void> {
+  if (!name || !FILE_RE.test(name)) return;
+  const abs = safeJoin(paths.uploads, area, name);
+  if (fs.existsSync(abs)) return;
+  const row = await prisma.applicationSetting.findUnique({ where: { key: `upload:${area}:${name}` } });
+  if (!row) return;
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, Buffer.from(row.value, 'base64'));
+}
+
 export function removeUpload(area: UploadArea, name: string | null): void {
   if (!name || !FILE_RE.test(name)) return;
   try { fs.rmSync(safeJoin(paths.uploads, area, name), { force: true }); } catch { /* ignore */ }
+  prisma.applicationSetting.deleteMany({ where: { key: `upload:${area}:${name}` } }).catch(() => undefined);
 }

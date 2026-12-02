@@ -16,6 +16,7 @@ export function fail(message: string, status = 400, extra?: Record<string, unkno
 export function clientIp(): string {
   const h = headers();
   // Set by server.mjs from the real socket address (not client-controlled headers).
+  if (process.env.VERCEL) return (h.get('x-forwarded-for') || '').split(',')[0].trim() || h.get('x-real-ip') || 'unknown';
   return h.get('x-gymos-client-ip') || '127.0.0.1';
 }
 

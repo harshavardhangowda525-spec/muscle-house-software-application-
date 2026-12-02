@@ -5,6 +5,8 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ['pdfkit', '@prisma/client', 'adm-zip', 'qrcode', 'bcryptjs'],
     instrumentationHook: true,
+    // PDFKit reads its standard-font metrics from disk at runtime.
+    outputFileTracingIncludes: { '/api/**/*': ['./node_modules/pdfkit/js/data/**/*'], '/admin/**/*': ['./node_modules/pdfkit/js/data/**/*'] },
   },
   async headers() {
     return [

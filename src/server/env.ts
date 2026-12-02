@@ -4,8 +4,12 @@ import crypto from 'node:crypto';
 
 /** Absolute path of the persistent data directory (outside the build folders). */
 export function dataDir(): string {
+  if (process.env.VERCEL && !process.env.GYM_OS_DATA_DIR) return '/tmp/gym-os-data';
   return path.resolve(process.cwd(), process.env.GYM_OS_DATA_DIR || './gym-os-data');
 }
+
+/** Cloud preview (Vercel + Neon): no local disk persistence, no backups. */
+export const isCloudPreview = () => process.env.GYM_OS_CLOUD_PREVIEW === 'true' || !!process.env.VERCEL;
 
 export const paths = {
   get database() { return path.join(dataDir(), 'database'); },
@@ -29,6 +33,10 @@ let cachedSecret: Buffer | null = null;
 /** Server-side secret used to sign kiosk continuation tokens. Generated on first run. */
 export function sessionSecret(): Buffer {
   if (cachedSecret) return cachedSecret;
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32) {
+    cachedSecret = Buffer.from(process.env.SESSION_SECRET, 'utf8');
+    return cachedSecret;
+  }
   ensureDataDirs();
   const file = path.join(paths.config, 'session.secret');
   if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });

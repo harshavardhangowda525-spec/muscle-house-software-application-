@@ -5,6 +5,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
+// Cloud preview (Vercel + Neon) is configured through environment variables only.
+if (process.env.VERCEL || /^postgres/.test(process.env.DATABASE_URL || '')) process.exit(0);
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envPath = path.join(root, '.env');
 const examplePath = path.join(root, '.env.example');

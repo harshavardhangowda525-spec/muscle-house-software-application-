@@ -351,7 +351,7 @@ export async function listMemberships(raw: Record<string, string | undefined>) {
     const digits = v.q.replace(/\D/g, '');
     where.OR = [
       { membershipReference: { contains: v.q.toUpperCase() } },
-      { customer: { fullName: { contains: v.q } } },
+      { customer: { fullName: { contains: v.q, mode: 'insensitive' } } },
       ...(digits.length >= 4 ? [{ customer: { normalizedPhone: { contains: digits } } }] : []),
     ];
   }

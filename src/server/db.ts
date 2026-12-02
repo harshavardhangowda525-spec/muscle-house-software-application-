@@ -16,6 +16,7 @@ if (!globalForPrisma.prisma) globalForPrisma.prisma = prisma;
 export async function ensureDbReady(): Promise<void> {
   if (!globalForPrisma.prismaPragmas) {
     globalForPrisma.prismaPragmas = (async () => {
+      if (!(process.env.DATABASE_URL ?? '').startsWith('file:')) return; // Postgres (cloud preview)
       await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
       await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 5000;');
       await prisma.$queryRawUnsafe('PRAGMA foreign_keys = ON;');

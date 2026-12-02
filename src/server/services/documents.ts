@@ -6,6 +6,7 @@ import { audit } from '../audit';
 import { notFound, AppError } from '../errors';
 import { getSettings } from '../settings';
 import { paths, safeJoin } from '../env';
+import { ensureUploadOnDisk } from './uploads';
 import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import { parseSnapshot } from '@/lib/plan';
@@ -204,6 +205,7 @@ export async function generateEnquiryPdf(enquiryId: string, adminId?: string) {
   const e = await prisma.enquiry.findUnique({ where: { id: enquiryId }, include: { customer: true, termsAcceptances: { include: { termsVersion: true }, orderBy: { acceptedAt: 'desc' } } } });
   if (!e) throw notFound('Enquiry');
   const snap = parseSnapshot(e.interestedPlanSnapshot);
+  await ensureUploadOnDisk('branding', s.logoFile);
   const doc = newDoc(`Enquiry ${e.enquiryReference}`);
   header(doc, s, 'Enquiry form', e.enquiryReference, `Enquiry date ${formatDate(e.createdAt.toISOString().slice(0, 10))}`);
   if (s.demoMode) banner(doc, 'DEMONSTRATION RECORD', 'Sample data — not a real customer', 'neutral');
@@ -254,6 +256,7 @@ export async function generateMembershipPdf(membershipId: string, adminId?: stri
   // Acceptance linked to this registration, else the customer's still-valid earlier acceptance.
   const acc = m.termsAcceptances[0] ?? (await prisma.termsAcceptance.findFirst({ where: { customerId: m.customerId }, orderBy: { acceptedAt: 'desc' }, include: { termsVersion: true } }));
 
+  await ensureUploadOnDisk('branding', s.logoFile);
   const doc = newDoc(`Membership ${m.membershipReference}`);
   header(doc, s, 'Membership registration', m.membershipReference, m.enquiry ? `From enquiry ${m.enquiry.enquiryReference}` : `Registered ${formatDate(m.createdAt.toISOString().slice(0, 10))}`);
   if (m.membershipStatus === 'CANCELLED') banner(doc, 'CANCELLED', m.cancelReason ? `Reason: ${m.cancelReason}`.slice(0, 80) : 'This registration was cancelled', 'neutral');
@@ -326,14 +329,19 @@ export async function documentFile(id: string): Promise<{ abs: string; fileName:
   const d = await prisma.document.findUnique({ where: { id } });
   if (!d) throw notFound('Document');
   const abs = safeJoin(paths.documents, d.filePath);
-  if (!fs.existsSync(abs)) throw new AppError('The PDF file is missing. Use Regenerate to create it again.', 404);
+  if (!fs.existsSync(abs)) {
+    // Cloud preview has no persistent disk: rebuild the PDF from the database record.
+    if (d.membershipId) await generateMembershipPdf(d.membershipId);
+    else if (d.enquiryId) await generateEnquiryPdf(d.enquiryId);
+    if (!fs.existsSync(abs)) throw new AppError('The PDF file is missing. Use Regenerate to create it again.', 404);
+  }
   return { abs, fileName: d.fileName };
 }
 
 export async function listDocuments(q?: string, type?: string, page = 1) {
   const where = {
     ...(type && type !== 'ALL' ? { documentType: type } : {}),
-    ...(q ? { OR: [{ fileName: { contains: q.toUpperCase() } }, { customer: { fullName: { contains: q } } }] } : {}),
+    ...(q ? { OR: [{ fileName: { contains: q.toUpperCase() } }, { customer: { fullName: { contains: q, mode: 'insensitive' as const } } }] } : {}),
   };
   const [total, rows] = await Promise.all([
     prisma.document.count({ where }),
