@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0A0B0C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Muscle House · Membership Plans</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(fonts/inter-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:800;font-display:swap;src:url(fonts/barlow-condensed-latin-800-normal.woff2) format('woff2')}
+
+:root{--bg:#0A0B0C;--card:rgba(23,25,28,.86);--line:#2A2E33;--text:#F5F6F7;--muted:#A3A9B0;--lime:#C6F432;--gold:#E8C46A;--save:#B7E35A;
+  --u:min(.84vw,1.08vh)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;
+  font-family:Inter,Roboto,'Noto Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:none}
+.display{font-family:'Barlow Condensed',Roboto,'Noto Sans',sans-serif}
+.app{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden}
+
+/* Ambient motion */
+.orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(2px)}
+.orb.a{width:70vmax;height:70vmax;right:-22vmax;top:-30vmax;background:radial-gradient(circle,rgba(232,196,106,.18),rgba(232,196,106,0) 65%);animation:drift1 18s ease-in-out infinite}
+.orb.b{width:62vmax;height:62vmax;left:-24vmax;bottom:-30vmax;background:radial-gradient(circle,rgba(198,244,50,.12),rgba(198,244,50,0) 65%);animation:drift2 22s ease-in-out infinite}
+@keyframes drift1{50%{transform:translate(-8vmax,5vmax)}}
+@keyframes drift2{50%{transform:translate(7vmax,-4vmax)}}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay}
+
+/* Ticker */
+.ticker{position:relative;flex:none;height:calc(var(--u)*4.4);min-height:34px;background:var(--gold);color:#1A1407;overflow:hidden;display:flex;align-items:center}
+.ticker .track{display:flex;gap:calc(var(--u)*4);white-space:nowrap;font-weight:800;letter-spacing:.08em;font-size:calc(var(--u)*2.1);animation:marquee 28s linear infinite;padding-left:2vw}
+@keyframes marquee{to{transform:translateX(-50%)}}
+
+header{position:relative;display:flex;align-items:center;gap:calc(var(--u)*1.6);padding:calc(var(--u)*2.4) 4vw 0}
+.logo{width:calc(var(--u)*6);height:calc(var(--u)*6);min-width:44px;min-height:44px;border-radius:22%;background:var(--lime);color:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--u)*2.8);box-shadow:0 0 40px rgba(198,244,50,.35)}
+.brand b{display:block;font-weight:800;font-size:calc(var(--u)*2.8);letter-spacing:.05em}
+.brand span{font-size:calc(var(--u)*1.45);color:var(--muted)}
+
+.hero{position:relative;text-align:center;padding:calc(var(--u)*1.8) 4vw calc(var(--u)*1)}
+.title{margin:0;font-weight:800;font-size:calc(var(--u)*7.2);line-height:1;letter-spacing:.04em;
+  background:linear-gradient(90deg,#B88A2E,#F5DE9A,#E8C46A,#B88A2E);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 5s linear infinite}
+@keyframes shine{from{background-position:-200% 0}to{background-position:200% 0}}
+.sub{margin-top:calc(var(--u)*.8);font-size:calc(var(--u)*1.75);color:#C3C8CE;letter-spacing:.02em}
+
+.grid{position:relative;flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:calc(var(--u)*2);padding:calc(var(--u)*3) 4vw calc(var(--u)*1.5);align-items:stretch;min-height:0}
+.card{position:relative;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*.8);padding:calc(var(--u)*3.2) calc(var(--u)*1.8) calc(var(--u)*2.2);border-radius:calc(var(--u)*3.2);text-align:center;background:var(--card);border:1px solid var(--line);
+  opacity:0;transform:translateY(5vh) scale(.97);animation:rise .9s cubic-bezier(.2,.8,.2,1) forwards;transition:transform .6s cubic-bezier(.2,.8,.2,1),box-shadow .6s ease,border-color .6s ease}
+@keyframes rise{to{opacity:1;transform:none}}
+.card.spot{transform:translateY(-1.6vh) scale(1.035);border-color:var(--lime);box-shadow:0 3vh 8vh -3vh rgba(198,244,50,.55)}
+.card.best{background:linear-gradient(165deg,#2A2312,#121110 70%);border:2px solid var(--gold)}
+.card.best.spot{border-color:var(--gold);box-shadow:0 3vh 9vh -2vh rgba(232,196,106,.7)}
+.months{font-weight:800;font-size:calc(var(--u)*5.6);line-height:.9}
+.unit{font-weight:700;font-size:calc(var(--u)*1.5);letter-spacing:.16em;color:var(--muted)}
+.rule{width:100%;height:1px;background:rgba(255,255,255,.1);margin:calc(var(--u)*.6) 0}
+.was{font-size:calc(var(--u)*1.9);color:#8A9098;text-decoration:line-through}
+.price{font-weight:800;font-size:calc(var(--u)*6.6);line-height:.95}
+.card.best .price{color:var(--gold)}
+.price small{font-size:.38em;color:var(--muted)}
+.save{padding:calc(var(--u)*.6) calc(var(--u)*1.2);border-radius:calc(var(--u)*.9);background:rgba(127,168,42,.18);color:var(--save);font-size:calc(var(--u)*1.5);font-weight:800}
+.feats{list-style:none;margin:calc(var(--u)*1.2) 0 0;padding:0;display:flex;flex-direction:column;gap:calc(var(--u)*1.2);text-align:left;width:100%}
+.feats li{display:flex;gap:calc(var(--u)*.8);font-size:calc(var(--u)*1.75);line-height:1.3;color:#D5D8DC}
+.feats li::before{content:'✓';color:var(--lime);font-weight:800}
+.feats li.gift{color:var(--gold);font-weight:700}
+.feats li.gift::before{content:'★';color:var(--gold)}
+.per{margin-top:auto;font-size:calc(var(--u)*1.35);color:var(--muted)}
+.bag{position:absolute;top:calc(var(--u)*-2);left:50%;transform:translateX(-50%);padding:calc(var(--u)*.8) calc(var(--u)*1.6);border-radius:calc(var(--u)*1.2);background:var(--gold);color:#1A1407;font-size:calc(var(--u)*1.4);font-weight:800;letter-spacing:.06em;white-space:nowrap;animation:bob 2.6s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateX(-50%) translateY(0) rotate(-3deg)}50%{transform:translateX(-50%) translateY(-.8vh) rotate(2deg)}}
+
+footer{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:2vw;padding:calc(var(--u)*1) 4vw calc(var(--u)*2.4)}
+footer b{display:block;font-weight:800;font-size:calc(var(--u)*2.6);letter-spacing:.04em}
+footer span{font-size:calc(var(--u)*1.3);color:#8A9098}
+.cta{display:flex;align-items:center;gap:calc(var(--u)*1);padding:calc(var(--u)*1.2) calc(var(--u)*2.2);border-radius:calc(var(--u)*1.6);background:var(--lime);color:var(--bg);font-weight:800;font-size:calc(var(--u)*1.9);white-space:nowrap;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 calc(var(--u)*1) rgba(198,244,50,.18)}}
+
+/* Portrait tablets */
+@media (orientation:portrait){
+  :root{--u:min(1.25vw,.82vh)}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--u)*2.6)}
+  .title{font-size:calc(var(--u)*6.4)}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;animation-iteration-count:1 !important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="orb a"></div><div class="orb b"></div>
+  <svg class="grain" aria-hidden="true" width="100%" height="100%"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>
+
+  <div class="ticker display" aria-hidden="true"><div class="track" id="track"></div></div>
+
+  <header>
+    <div class="logo display">MH</div>
+    <div class="brand"><b class="display">MUSCLE HOUSE</b><span>Gym &amp; Fitness Center · HSR Layout, Sector 2, Bengaluru</span></div>
+  </header>
+
+  <section class="hero">
+    <h1 class="title display">NEW YEAR FITNESS OFFER</h1>
+    <div class="sub">Full gym access · Strength &amp; cardio equipment · Floor assistance from trainers · Lockers &amp; showers</div>
+  </section>
+
+  <main class="grid" id="grid"></main>
+
+  <footer>
+    <div><b class="display">YOUR FITNESS. YOUR NEW YEAR.</b><span>Limited-period New Year offer. Terms and conditions apply.</span></div>
+    <div class="cta">Ask at reception to join →</div>
+  </footer>
+</div>
+
+<script>
+/* ---- Edit plans here ---- */
+var PLANS = [
+  { months: '1',  unit: 'MONTH',  was: '₹3,000',  price: '₹2,500',  save: 'SAVE ₹500',   per: 'Billed once' },
+  { months: '3',  unit: 'MONTHS', was: '₹6,000',  price: '₹5,500',  save: 'SAVE ₹500',   per: '≈ ₹1,833 / month' },
+  { months: '6',  unit: 'MONTHS', was: '₹9,000',  price: '₹8,000',  save: 'SAVE ₹1,000', per: '≈ ₹1,333 / month' },
+  { months: '12', unit: 'MONTHS', was: '₹15,000', price: '₹12,000', save: 'SAVE ₹3,000', per: '≈ ₹1,000 / month', bag: true }
+];
+var FEATURES = ['Full gym access', 'Strength & cardio equipment', 'Floor assistance from trainers', 'Locker & shower facilities'];
+var TICKER = ['NEW YEAR FITNESS OFFER', 'SAVE UP TO ₹3,000', 'FREE GYM BAG ON 12-MONTH MEMBERSHIP', 'MEMBERSHIPS FROM ₹2,500', 'ASK AT RECEPTION TO JOIN'];
+
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+var grid = document.getElementById('grid');
+grid.innerHTML = PLANS.map(function(p, i){
+  var feats = FEATURES.map(function(f){ return '<li>' + esc(f) + '</li>'; }).join('') + (p.bag ? '<li class="gift">Free Muscle House gym bag</li>' : '');
+  return '<article class="card' + (p.bag ? ' best' : '') + '" style="animation-delay:' + (0.15 + i * 0.12) + 's">' +
+    (p.bag ? '<div class="bag">+ FREE GYM BAG</div>' : '') +
+    '<div class="months display">' + esc(p.months) + '</div><div class="unit">' + esc(p.unit) + '</div>' +
+    '<div class="rule"></div><div class="was">' + esc(p.was) + '</div>' +
+    '<div class="price display">' + esc(p.price) + '<small>/-</small></div>' +
+    '<div class="save">' + esc(p.save) + '</div><ul class="feats">' + feats + '</ul>' +
+    '<div class="per">' + esc(p.per) + '</div></article>';
+}).join('');
+
+var t = TICKER.map(function(x){ return '<span>' + esc(x) + '</span><span>★</span>'; }).join('');
+document.getElementById('track').innerHTML = t + t;
+
+/* Spotlight cycles through the plans to catch attention; tap a card to spotlight it. */
+var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+var idx = cards.length - 1, timer;
+function spot(i){ cards.forEach(function(c, j){ c.classList.toggle('spot', j === i); }); idx = i; }
+function cycle(){ clearInterval(timer); timer = setInterval(function(){ spot((idx + 1) % cards.length); }, 3500); }
+cards.forEach(function(c, i){ c.addEventListener('click', function(){ spot(i); cycle(); }); });
+setTimeout(function(){ spot(cards.length - 1); cycle(); }, 1400);
+
+/* Offline support when opened in a browser (the Android app already bundles everything). */
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  navigator.serviceWorker.register('sw.js').catch(function(){});
+}
+/* Keep the screen on in browsers that support it. */
+if ('wakeLock' in navigator) { var lock = function(){ navigator.wakeLock.request('screen').catch(function(){}); }; lock(); document.addEventListener('visibilitychange', function(){ if (!document.hidden) lock(); }); }
+</script>
+</body>
+</html>
