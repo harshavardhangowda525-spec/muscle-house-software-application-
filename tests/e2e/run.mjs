@@ -27,104 +27,119 @@ const tablet = await browser.newContext({ viewport: { width: 1280, height: 800 }
 const k = await tablet.newPage();
 
 async function fillDetails(page, name, mobile) {
-  await page.getByLabel('Full name').fill(name);
-  await page.getByLabel('Mobile number').fill(mobile);
-  const dob = page.locator('#dob');
-  if (await dob.count()) await dob.fill('1994-04-12');
+  await page.locator('#fullName').fill(name);
+  await page.locator('#phone').fill(mobile);
+  await page.locator('#gender').getByRole('radio', { name: 'Female', exact: true }).click();
 }
+const cont = (page) => page.getByRole('button', { name: /^Continue/ }).last();
+const selectPlan = (page, n) => page.getByRole('button', { name: /MONTHS?/ }).nth(n).click();
 
 let memberRef = '', enquiryRef = '', enquiryPhone = '';
 
 await step('Kiosk welcome screen shows three actions and footer', async () => {
   await k.goto(BASE + '/kiosk');
   await expectVisible(k.getByRole('button', { name: /Join the gym/i }), 'join');
-  await expectVisible(k.getByRole('button', { name: /Make an enquiry/i }), 'enquire');
+  await expectVisible(k.getByRole('button', { name: /Enquiry/i }), 'enquire');
   await expectVisible(k.getByRole('button', { name: /Already enquired/i }), 'returning');
   await expectVisible(k.getByText('Powered by Infinity Web & Apps'), 'footer');
   await k.screenshot({ path: path.join(SHOTS, '01-welcome.png') });
 });
 
-await step('New membership: plan → details (validation) → review → terms → payment → I have paid', async () => {
+await step('New membership: plan → details (validation) → check details → terms → UPI payment → I have paid', async () => {
   await k.getByRole('button', { name: /Join the gym/i }).click();
-  await expectVisible(k.getByText('Choose your membership'), 'plans');
+  await expectVisible(k.getByText(/Gym membership plans/i), 'plans');
+  await expectVisible(k.getByText(/Personal training/i), 'PT section');
   await k.screenshot({ path: path.join(SHOTS, '02-plans.png') });
-  await k.getByRole('button', { name: 'Select plan' }).nth(1).click();
-  await k.getByRole('button', { name: /Continue to review/ }).click();
+  await selectPlan(k, 1);
+  await cont(k).click();
+  await cont(k).click();
   await expectVisible(k.getByText('Enter your full name'), 'inline validation');
   await k.screenshot({ path: path.join(SHOTS, '03-details-errors.png') });
   await fillDetails(k, 'Test Member', phone());
-  await k.getByRole('button', { name: /Continue to review/ }).click();
-  await expectVisible(k.getByText('Check your details'), 'review');
+  await cont(k).click();
+  await expectVisible(k.getByText(/Check your/i), 'check details');
   await k.getByRole('button', { name: /Looks good/ }).click();
-  const confirm = k.getByRole('button', { name: /Confirm & continue/ });
-  await expectVisible(confirm, 'terms');
-  if (await confirm.isEnabled()) throw new Error('Confirm enabled before accepting terms');
+  const accept = k.getByRole('button', { name: /Accept & continue/ });
+  await expectVisible(accept, 'terms');
   if (await k.getByRole('checkbox').isChecked()) throw new Error('Terms checkbox pre-ticked');
+  await accept.click();
+  await expectVisible(k.getByText(/You missed this step/), 'terms reminder');
   await k.screenshot({ path: path.join(SHOTS, '04-terms.png') });
   await k.getByRole('checkbox').check();
-  await confirm.click();
-  await expectVisible(k.getByText('AMOUNT TO PAY'), 'payment');
+  await accept.click();
+  await expectVisible(k.getByText(/How would you like to pay/i), 'payment');
+  await expectVisible(k.getByRole('radio', { name: /Card/ }), 'card option');
+  await expectVisible(k.getByRole('radio', { name: /Cash/ }), 'cash option');
   await expectVisible(k.getByRole('img', { name: /UPI QR code/ }), 'QR');
   memberRef = (await k.getByText(/GYM-MEM-\d{4}-\d{4}/).first().textContent()).match(/GYM-MEM-\d{4}-\d{4}/)[0];
   await k.screenshot({ path: path.join(SHOTS, '05-payment.png') });
   await k.getByRole('button', { name: 'I have paid' }).click();
-  await expectVisible(k.getByText(/awaiting verification/i), 'declared');
+  await expectVisible(k.getByText(/Thank you,/i), 'thank you');
   await k.getByLabel(/UPI transaction ID/).fill('UTR998877665544');
   await k.getByRole('button', { name: 'Save' }).click();
   await expectVisible(k.getByText('Transaction ID saved'), 'txn saved');
-  await k.screenshot({ path: path.join(SHOTS, '06-awaiting.png') });
+  await k.screenshot({ path: path.join(SHOTS, '06-thank-you.png') });
   await k.getByRole('button', { name: 'Done' }).click();
   await expectVisible(k.getByRole('button', { name: /Join the gym/i }), 'back to welcome');
 });
 
 await step('Session isolation: previous customer data is cleared', async () => {
   await k.getByRole('button', { name: /Join the gym/i }).click();
-  await k.getByRole('button', { name: 'Select plan' }).first().click();
-  const v = await k.getByLabel('Full name').inputValue();
+  await selectPlan(k, 0);
+  await cont(k).click();
+  const v = await k.locator('#fullName').inputValue();
   if (v) throw new Error('Name field still contains: ' + v);
-  await k.getByRole('button', { name: 'Cancel registration' }).click();
+  await k.getByRole('button', { name: /^Cancel/ }).click();
   await k.getByRole('button', { name: 'Discard' }).click();
   await expectVisible(k.getByRole('button', { name: /Join the gym/i }), 'welcome');
 });
 
-await step('Enquiry without payment → reference shown', async () => {
+await step('Enquiry: plans → requirement form → terms → reference shown (optional)', async () => {
   enquiryPhone = phone();
-  await k.getByRole('button', { name: /Make an enquiry/i }).click();
-  await k.getByRole('button', { name: 'Select plan' }).nth(3).click();
-  await fillDetails(k, 'Enquiry Person', enquiryPhone);
-  await k.getByRole('button', { name: /Continue to review/ }).click();
-  await k.getByRole('button', { name: /Looks good/ }).click();
+  await k.getByRole('button', { name: /Enquiry/i }).click();
+  await selectPlan(k, 3);
+  await k.getByRole('button', { name: /I’m interested/ }).click();
+  await cont(k).click();
+  await k.locator('#rq-name').fill('Enquiry Person');
+  await k.locator('#rq-phone').fill(enquiryPhone);
+  await k.locator('#rq-source').selectOption('Instagram');
+  await k.locator('#rq-gender').getByRole('radio', { name: 'Female', exact: true }).click();
+  await k.locator('#rq-comments').fill('Prefers morning slots');
+  await k.screenshot({ path: path.join(SHOTS, '07-requirement.png') });
+  await cont(k).click();
   await k.getByRole('checkbox').check();
   await k.getByRole('button', { name: /Accept & submit/ }).click();
-  await expectVisible(k.getByText('YOUR ENQUIRY REFERENCE'), 'enquiry done');
+  await expectVisible(k.getByText(/Your reference ID · optional/i), 'enquiry done');
   enquiryRef = (await k.getByText(/GYM-ENQ-\d{4}-\d{4}/).first().textContent()).match(/GYM-ENQ-\d{4}-\d{4}/)[0];
-  await k.screenshot({ path: path.join(SHOTS, '07-enquiry-done.png') });
+  await k.screenshot({ path: path.join(SHOTS, '08-enquiry-done.png') });
   await k.getByRole('button', { name: 'Done' }).click();
 });
 
 await step('Returning customer: wrong reference is refused', async () => {
   await k.getByRole('button', { name: /Already enquired/i }).click();
   await k.locator('#lk-phone').fill(enquiryPhone);
+  await k.getByRole('button', { name: /Have a reference ID/ }).click();
   await k.locator('#lk-ref').fill('20269999');
-  await k.getByRole('button', { name: 'Find my enquiry' }).click();
+  await k.getByRole('button', { name: /^Find/ }).click();
   await expectVisible(k.getByText(/could not find a match/i), 'no match');
-  await k.screenshot({ path: path.join(SHOTS, '08-lookup-fail.png') });
+  await k.screenshot({ path: path.join(SHOTS, '09-lookup-fail.png') });
 });
 
-await step('Returning customer: continue enquiry to payment without re-entering details', async () => {
-  const digits = enquiryRef.split('-').slice(2).join('');
-  await k.locator('#lk-ref').fill(digits);
-  await k.getByRole('button', { name: 'Find my enquiry' }).click();
-  await expectVisible(k.getByText(/Welcome back,/), 'summary');
-  await k.screenshot({ path: path.join(SHOTS, '09-welcome-back.png') });
-  await k.getByRole('button', { name: /Continue with/ }).click();
-  const name = await k.getByLabel('Full name').inputValue();
+await step('Returning customer: mobile number only → details prefilled → card at front desk', async () => {
+  await k.getByRole('button', { name: /Use mobile number only/ }).click();
+  await k.getByRole('button', { name: /^Find/ }).click();
+  await expectVisible(k.getByText(/Welcome back,/), 'welcome back');
+  await k.screenshot({ path: path.join(SHOTS, '10-welcome-back.png') });
+  await cont(k).click();
+  const name = await k.locator('#fullName').inputValue();
   if (name !== 'Enquiry Person') throw new Error('Details not prefilled: ' + name);
-  await k.getByRole('button', { name: /Continue to review/ }).click();
+  await cont(k).click();
   await k.getByRole('button', { name: /Looks good/ }).click();
-  await expectVisible(k.getByText('AMOUNT TO PAY'), 'payment (terms already accepted)');
-  await k.getByRole('button', { name: 'Pay later' }).click();
-  await expectVisible(k.getByText(/pending payment/i), 'pay later');
+  await expectVisible(k.getByText(/How would you like to pay/i), 'payment (terms already accepted)');
+  await k.getByRole('radio', { name: /Card/ }).click();
+  await k.getByRole('button', { name: /Pay at front desk/ }).click();
+  await expectVisible(k.getByText(/head to the/i), 'pay at desk');
+  await k.screenshot({ path: path.join(SHOTS, '11-pay-at-desk.png') });
   await k.getByRole('button', { name: 'Done' }).click();
 });
 
@@ -134,14 +149,14 @@ await step('Inactivity warning appears and session resets (real time — set a s
   const p = await ctx.newPage();
   await p.goto(BASE + '/kiosk');
   await p.getByRole('button', { name: /Join the gym/i }).click();
-  await p.getByRole('button', { name: 'Select plan' }).first().click();
-  await p.getByLabel('Full name').fill('Idle Person');
+  await selectPlan(p, 0); await cont(p).click();
+  await p.locator('#fullName').fill('Idle Person');
   await p.getByText('Still there?').waitFor({ timeout: (cfg.inactivitySeconds + 10) * 1000 });
-  await p.screenshot({ path: path.join(SHOTS, '10-idle-warning.png') });
+  await p.screenshot({ path: path.join(SHOTS, '12-idle-warning.png') });
   await p.getByRole('button', { name: /Join the gym/i }).waitFor({ timeout: (cfg.warningSeconds + 10) * 1000 });
   await p.getByRole('button', { name: /Join the gym/i }).click();
-  await p.getByRole('button', { name: 'Select plan' }).first().click();
-  if (await p.getByLabel('Full name').inputValue()) throw new Error('Data survived the inactivity reset');
+  await selectPlan(p, 0); await cont(p).click();
+  if (await p.locator('#fullName').inputValue()) throw new Error('Data survived the inactivity reset');
   await ctx.close();
 });
 
@@ -150,10 +165,10 @@ await step('Portrait tablet layout renders', async () => {
   const p = await ctx.newPage();
   await p.goto(BASE + '/kiosk');
   await p.getByRole('button', { name: /Join the gym/i }).click();
-  await expectVisible(p.getByText('Choose your membership'), 'plans portrait');
+  await expectVisible(p.getByText(/Gym membership plans/i), 'plans portrait');
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   if (overflow) throw new Error('Horizontal overflow in portrait');
-  await p.screenshot({ path: path.join(SHOTS, '11-portrait-plans.png'), fullPage: true });
+  await p.screenshot({ path: path.join(SHOTS, '13-portrait-plans.png'), fullPage: true });
   await ctx.close();
 });
 
@@ -178,21 +193,21 @@ await step('Admin sign-in and overview with real statistics', async () => {
   await a.getByRole('button', { name: 'Sign in' }).click();
   await a.waitForURL(BASE + '/admin');
   await expectVisible(a.getByText('Awaiting verification'), 'kpi');
-  await a.screenshot({ path: path.join(SHOTS, '12-admin-overview.png'), fullPage: true });
+  await a.screenshot({ path: path.join(SHOTS, '14-admin-overview.png'), fullPage: true });
 });
 
 await step('Verify the kiosk payment → membership active', async () => {
   await a.goto(BASE + '/admin/payments');
   await a.getByRole('link', { name: new RegExp(memberRef) }).click();
   await expectVisible(a.getByText('UTR998877665544'), 'customer txn shown');
-  await a.screenshot({ path: path.join(SHOTS, '13-admin-verify.png'), fullPage: true });
+  await a.screenshot({ path: path.join(SHOTS, '15-admin-verify.png'), fullPage: true });
   const btn = a.getByRole('button', { name: /Verify & activate/ });
   if (await btn.isEnabled()) throw new Error('Verify enabled before confirmation tick');
   await a.getByLabel(/full amount was received/).check();
   await btn.click();
   await a.waitForURL(/\/admin\/members\//);
   await expectVisible(a.getByText('Active').first(), 'active');
-  await a.screenshot({ path: path.join(SHOTS, '14-admin-member.png'), fullPage: true });
+  await a.screenshot({ path: path.join(SHOTS, '16-admin-member.png'), fullPage: true });
 });
 
 await step('Enquiries table, filters and detail', async () => {
@@ -200,7 +215,7 @@ await step('Enquiries table, filters and detail', async () => {
   await a.getByRole('link', { name: 'Open' }).first().click();
   await expectVisible(a.getByText(enquiryRef), 'detail');
   await a.goto(BASE + '/admin/enquiries');
-  await a.screenshot({ path: path.join(SHOTS, '15-admin-enquiries.png'), fullPage: true });
+  await a.screenshot({ path: path.join(SHOTS, '17-admin-enquiries.png'), fullPage: true });
 });
 
 await step('Membership PDF can be previewed', async () => {
@@ -215,7 +230,7 @@ await step('Membership PDF can be previewed', async () => {
 });
 
 await step('Plans, terms, settings and backup pages load', async () => {
-  for (const [p, text, shot] of [['/admin/plans', 'Membership plans', '16-admin-plans.png'], ['/admin/terms', 'Terms & conditions', '17-admin-terms.png'], ['/admin/settings', 'Gym branding', '18-admin-settings.png'], ['/admin/backup', 'Create a backup now', '19-admin-backup.png']]) {
+  for (const [p, text, shot] of [['/admin/plans', 'Membership plans', '19-admin-plans.png'], ['/admin/terms', 'Terms & conditions', '20-admin-terms.png'], ['/admin/settings', 'Gym branding', '21-admin-settings.png'], ['/admin/backup', 'Create a backup now', '22-admin-backup.png']]) {
     await a.goto(BASE + p);
     await expectVisible(a.getByText(text), p);
     await a.screenshot({ path: path.join(SHOTS, shot), fullPage: true });

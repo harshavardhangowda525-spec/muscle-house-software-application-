@@ -9,7 +9,7 @@ development environment; they have on-site acceptance tests below.
 | Suite | Command | Result |
 |---|---|---|
 | Unit (dates, money, phone, UPI URI, terms parser) | `npm test` | 14 tests passed |
-| Integration (services + real SQLite, temp database) | `npm test` | 24 tests passed |
+| Integration (services + real SQLite, temp database) | `npm test` | 31 tests passed |
 | End-to-end browser run (kiosk 1280×800 & 800×1280, admin 1440×1000) | `npm run test:e2e` (server running, demo data) | 16/16 checks passed |
 | Type check / lint / production build | `npm run typecheck`, `npm run build` | clean |
 
@@ -21,16 +21,20 @@ development environment; they have on-site acceptance tests below.
 | 2 | Enquiry without payment | E2E; integration (idempotent resubmission) | Pass |
 | 3 | Returning enquiry retrieval | E2E (prefilled details, straight to payment); integration | Pass |
 | 4 | Invalid returning verification | E2E (wrong reference); integration (wrong phone/ref, identical generic error) + rate limit | Pass |
+| 4a | Returning customer by mobile number only | E2E (no reference, details prefilled); integration (newest open record chosen) | Pass |
 | 5 | Existing enquiry conversion | Integration (kiosk continuation & staff conversion, linked records) | Pass |
 | 6 | Duplicate customer detection | Integration (flag both, mark distinct; merge implemented) | Pass |
 | 7 | Plan selection | E2E | Pass |
 | 8 | Price changes | Integration: previous vs current price disclosed; historical snapshot unchanged after plan edit | Pass |
-| 9 | Terms acceptance | E2E: checkbox not pre-ticked, Continue disabled until ticked; integration: registration refused without acceptance; blocked when terms unpublished or demo-only | Pass |
+| 9 | Terms acceptance | E2E: checkbox not pre-ticked, reminder shown if Accept is tapped without ticking; integration: registration refused without acceptance; blocked when terms unpublished or demo-only | Pass |
 | 10 | Updated terms re-acceptance | Integration: material update requires re-acceptance; stale version refused; old acceptance superseded | Pass |
 | 11 | QR generation | Unit: exact `upi://pay` URI; integration: payment screen QR PNG | Pass |
 | 12 | Uploaded merchant QR display | Integration (merchant mode returns image URL); upload magic-byte validation in code | Pass |
 | 13 | Pending payment creation | Integration | Pass |
 | 14 | Customer payment declaration | E2E + integration: status Awaiting verification, membership NOT active | Pass |
+| 14a | Card / cash at the front desk | E2E (Card → pay-at-desk pop-up); integration (method recorded, no transaction ID, staff queue, activates only on verification) | Pass |
+| 14b | Personal training package | Integration: 22-day validity, ₹12,000, sessions and package terms in snapshot and PDF | Pass |
+| 14c | Enquiry requirement form | E2E; integration (gender and PT answer required; lead source and comments stored) | Pass |
 | 15 | Administrator payment verification | E2E (requires confirmation tick) + integration (audit log, verifier recorded) | Pass |
 | 16 | Membership activation | E2E + integration; enquiry → Converted | Pass |
 | 17 | Expiry calculation | Unit: calendar months, end-of-month clamp, leap years, year rollover, days/weeks; integration: auto-expire | Pass |

@@ -16,8 +16,11 @@ activity. Five wrong passwords lock an account for 15 minutes.
    open your UPI merchant app or bank statement, find the payment (amount, time, UTR if the customer
    entered one). Tick *I have checked … the full amount was received* → **Verify & activate membership**.
    - If no payment arrived, **Reject payment** with a reason; the registration returns to *Pending payment*.
-   - Customers who paid at the desk (cash/card): open the *Pending payment* tab, choose the record,
-     set *Received by* accordingly and verify.
+   - Customers who chose **Card** or **Cash** on the kiosk appear in *Awaiting verification* marked
+     *Card at desk* / *Cash at desk*. Take the payment (card machine or cash), then verify —
+     *Received by* is already set to their choice. The kiosk never asks for card details.
+   - Customers who pay at the desk without using the kiosk payment screen: open the *Pending payment*
+     tab, choose the record, set *Received by* accordingly and verify.
    - Never activate a membership just because the customer says they paid.
 2. **Enquiries** → filter by *Follow-up required*; call customers, add notes, update the status.
 3. **Overview** → check *expire within 7 days* and possible duplicates.
@@ -29,6 +32,11 @@ activity. Five wrong passwords lock an account for 15 minutes.
 - **Convert to registration** (staff-assisted): only possible when the customer has accepted the
   *current* terms. Otherwise ask them to use *Already Enquired* on the kiosk with their mobile number and
   enquiry reference — they confirm their details, accept updated terms and go straight to payment.
+- Customers only need their **mobile number** on *Already enquired?*; the reference ID is optional. If
+  several customers share a number, the most recent open enquiry or unpaid registration is used — staff
+  can always convert the right enquiry from here.
+- Each kiosk enquiry records the customer's **requirement**: plan of interest, personal training yes/no,
+  how they heard about the gym (lead source) and comments. The list shows *PT* and *Source* columns.
 - **Archive** hides an enquiry from the main list without deleting it (*Show archived* to see them).
 - Mobile numbers are partly masked in lists; full details are shown on the record.
 
@@ -63,8 +71,13 @@ verification, rejection, cancellation and corrections. File names use references
 
 Create, edit, deactivate (*Active* off) and reorder (▲▼) plans. Fields: name, description, duration
 and unit, original price, discounted/final price, registration fee, tax %, benefits, facilities,
-services, featured. The *Customer pays* line shows the exact payable amount. Inactive plans disappear
-from the kiosk but remain on historical records.
+services, featured, ribbon text (e.g. *+ Free gym bag*). The *Customer pays* line shows the exact payable
+amount. Inactive plans disappear from the kiosk but remain on historical records.
+- **Type**: *Gym membership* or *Personal training*. Personal training packages show in their own
+  section on the kiosk with *PT sessions included* and **Package terms** (shown before the gym terms and
+  printed on the membership PDF).
+- **New Year offer**: `load-new-year-offer.bat` creates or updates the 1/3/6/12-month offer plans and the
+  Standard PT package (₹12,000 · 12 sessions · 22 days). Safe to run again; existing records are not changed.
 
 ## Terms & conditions (owner)
 
@@ -77,10 +90,13 @@ from the kiosk but remain on historical records.
 
 ## Settings (owner)
 
-- **Branding**: name, logo (PNG/JPEG ≤ 5 MB), colours, welcome text, contact, address, reference prefix, PDF footer.
+- **Branding**: name, logo (PNG/JPEG ≤ 5 MB), colours, welcome text, offer title and tagline (kiosk banner),
+  contact, address, reference prefix, PDF footer.
+- **Enquiries**: the *How did you hear about us?* options (one per line).
 - **UPI payments**: amount-specific QR from your UPI ID (recommended) or your existing merchant QR image.
   Use *Generate ₹1 test QR* during installation. Never enter UPI PINs or passwords anywhere.
-- **Registration form fields**: show/require email, date of birth, address, emergency contact, start date.
+- **Registration form fields**: show/require email, gender, date of birth, address, emergency contact
+  (name, mobile, relationship), start date.
 - **Kiosk behaviour**: inactivity reset, warning length, auto-return after finishing, whether enquiries require terms.
 - **Minors**: off by default. If enabled, under-age customers must provide guardian name, number and consent.
 - **Backups**: automatic daily backup, hour, how many to keep, external copy folder.
