@@ -8,10 +8,10 @@ import { declarePayment } from '@/server/services/memberships';
 export const POST = kioskRoute(async (req) => {
   const rl = rateLimit(`kiosk-declare:${clientIp()}`, 30, 10 * 60 * 1000);
   if (!rl.ok) return fail('Too many attempts. Please ask reception.', 429);
-  const body = (await readJson(req)) as { token?: string; transactionReference?: string };
+  const body = (await readJson(req)) as { token?: string; transactionReference?: string; method?: string };
   const claim = verifyKioskToken(body.token, 'membership');
   if (!claim) throw new AppError('This payment session has expired. Please ask reception.', 401, 'TOKEN_EXPIRED');
-  return ok(await declarePayment(claim.id, body.transactionReference));
+  return ok(await declarePayment(claim.id, body.transactionReference, body.method ?? 'UPI'));
 });
 
 export const dynamic = 'force-dynamic';

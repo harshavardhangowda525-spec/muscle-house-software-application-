@@ -9,6 +9,7 @@ const config: Config = {
         fog: { 100: '#F5F6F7', 200: '#D5D8DC', 300: '#C9CDD2', 400: '#B4B9BF', 500: '#9CA3AB', 600: '#8A9098', 700: '#6F757D' },
         accent: 'rgb(var(--accent) / <alpha-value>)',
         accent2: 'rgb(var(--accent2) / <alpha-value>)',
+        gold: { DEFAULT: '#E8C46A', light: '#F5DE9A', deep: '#B88A2E', ink: '#1A1407' },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

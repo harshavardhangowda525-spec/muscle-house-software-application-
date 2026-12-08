@@ -8,6 +8,7 @@ import { ENQUIRY_STATUS_LABEL, MEMBERSHIP_STATUS_LABEL } from '@/lib/labels';
 import { formatDate, formatDateTime } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import { parseSnapshot } from '@/lib/plan';
+import { customerFormValues, customerRows } from '@/lib/customer-view';
 import { Card, KV, PageHeader, Pill } from '@/components/admin/ui';
 import { ActionButton, NoteForm, PdfButtons } from '@/components/admin/client';
 import { EnquiryControls, CustomerEditForm } from './forms';
@@ -30,15 +31,17 @@ export default async function EnquiryDetail({ params }: { params: { id: string }
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-4">
           <Card title="Customer">
-            <KV rows={[
-              ['Full name', c.fullName], ['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null],
-              ['Emergency contact', [c.emergencyContactName, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address],
-            ]} />
-            <CustomerEditForm enquiryId={e.id} fields={settings.formFields} initial={{
-              fullName: c.fullName, phone: c.normalizedPhone, email: c.email ?? '', dateOfBirth: c.dateOfBirth ?? '', address: c.address ?? '',
-              emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, ''),
-            }} />
+            <KV rows={customerRows(c, { withName: true })} />
+            <CustomerEditForm enquiryId={e.id} fields={settings.formFields} initial={customerFormValues(c)} />
             <Link href={`/admin/customers/${c.id}`} className="text-sm text-fog-500 hover:text-fog-100">Full customer history →</Link>
+          </Card>
+          <Card title="Requirement">
+            <KV rows={[
+              ['Enquiry date', formatDate(e.createdAt.toISOString().slice(0, 10))],
+              ['Personal training', e.wantsPersonalTraining == null ? null : e.wantsPersonalTraining ? 'Yes — interested' : 'No'],
+              ['How they heard about us', e.leadSource],
+              ['Comments / requirements', e.comments ? <span key="c" className="whitespace-pre-wrap">{e.comments}</span> : null],
+            ]} />
           </Card>
           <Card title="Interested membership">
             <KV rows={[

@@ -17,21 +17,23 @@ datasource db {
 }
 
 model Customer {
-  id                    String    @id @default(cuid())
-  fullName              String
-  phone                 String // display form, e.g. 98450 12345
-  normalizedPhone       String // 10 digits, no country code
-  email                 String?
-  dateOfBirth           String?
-  address               String?
-  emergencyContactName  String?
-  emergencyContactPhone String?
-  extraFields           String? // JSON for future owner-approved fields
-  possibleDuplicate     Boolean   @default(false)
-  duplicateResolvedAt   DateTime?
-  archivedAt            DateTime?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  id                       String    @id @default(cuid())
+  fullName                 String
+  phone                    String // display form, e.g. 98450 12345
+  normalizedPhone          String // 10 digits, no country code
+  email                    String?
+  dateOfBirth              String?
+  address                  String?
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  emergencyContactRelation String?
+  gender                   String? // MALE | FEMALE
+  extraFields              String? // JSON for future owner-approved fields
+  possibleDuplicate        Boolean   @default(false)
+  duplicateResolvedAt      DateTime?
+  archivedAt               DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   enquiries        Enquiry[]
   memberships      Membership[]
@@ -45,23 +47,27 @@ model Customer {
 }
 
 model MembershipPlan {
-  id                  String   @id @default(cuid())
-  name                String
-  description         String   @default("")
-  duration            Int
-  durationUnit        String   @default("MONTHS") // DAYS | WEEKS | MONTHS | YEARS
-  originalPricePaise  Int
-  finalPricePaise     Int
-  registrationFeePaise Int     @default(0)
-  taxBasisPoints      Int      @default(0) // 1800 = 18%
-  facilities          String   @default("[]") // JSON string[]
-  services            String   @default("[]")
-  benefits            String   @default("[]")
-  isActive            Boolean  @default(true)
-  isFeatured          Boolean  @default(false)
-  displayOrder        Int      @default(0)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  name                 String
+  description          String   @default("")
+  duration             Int
+  durationUnit         String   @default("MONTHS") // DAYS | WEEKS | MONTHS | YEARS
+  originalPricePaise   Int
+  finalPricePaise      Int
+  registrationFeePaise Int      @default(0)
+  taxBasisPoints       Int      @default(0) // 1800 = 18%
+  facilities           String   @default("[]") // JSON string[]
+  services             String   @default("[]")
+  benefits             String   @default("[]")
+  isActive             Boolean  @default(true)
+  isFeatured           Boolean  @default(false)
+  displayOrder         Int      @default(0)
+  category             String   @default("MEMBERSHIP") // MEMBERSHIP | PERSONAL_TRAINING
+  badge                String   @default("") // short ribbon on the kiosk card, e.g. "+ Free gym bag"
+  sessions             Int? // personal training: number of sessions included
+  conditions           String   @default("[]") // JSON string[]: package-specific terms shown with the plan
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   enquiries   Enquiry[]
   memberships Membership[]
@@ -77,6 +83,9 @@ model Enquiry {
   interestedPlanSnapshot String? // JSON snapshot of plan + price at enquiry time
   status                 String    @default("NEW") // NEW | INTERESTED | FOLLOW_UP | READY | CONVERTED | CLOSED
   source                 String    @default("KIOSK") // KIOSK | STAFF
+  leadSource             String? // how the customer heard about the gym
+  wantsPersonalTraining  Boolean?
+  comments               String? // customer's requirements, in their words
   submissionKey          String?   @unique
   archivedAt             DateTime?
   createdAt              DateTime  @default(now())

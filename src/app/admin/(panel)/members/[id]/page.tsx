@@ -6,6 +6,7 @@ import { MEMBERSHIP_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels';
 import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import { parseSnapshot } from '@/lib/plan';
+import { customerFormValues, customerRows } from '@/lib/customer-view';
 import { Card, KV, PageHeader, Pill } from '@/components/admin/ui';
 import { NoteForm, PdfButtons } from '@/components/admin/client';
 import { CustomerEditForm } from '../../enquiries/[id]/forms';
@@ -25,7 +26,7 @@ export default async function MemberDetail({ params }: { params: { id: string } 
       <PageHeader title={c.fullName} sub={<span className="flex flex-wrap items-center gap-2">{m.membershipReference}{m.enquiry && <> · from <Link className="underline" href={`/admin/enquiries/${m.enquiry.id}`}>{m.enquiry.enquiryReference}</Link></>} <Pill status={m.membershipStatus} label={MEMBERSHIP_STATUS_LABEL[m.membershipStatus]} /></span>} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-4">
-          {open && <VerifyPanel payment={{ id: open.id, status: open.status, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null }}
+          {open && <VerifyPanel payment={{ id: open.id, status: open.status, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null, method: open.paymentMethod }}
             name={c.fullName} reference={m.membershipReference} plan={snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'} start={formatDate(m.startDate)} expiry={formatDate(m.expiryDate)} enquiryRef={m.enquiry?.enquiryReference ?? null} membershipId={m.id} />}
           <Card title="Membership">
             <KV rows={[
@@ -41,8 +42,8 @@ export default async function MemberDetail({ params }: { params: { id: string } 
             <p className="text-xs text-fog-600">Prices are a snapshot from registration time; later plan changes do not alter this record.</p>
           </Card>
           <Card title="Member details">
-            <KV rows={[['Full name', c.fullName], ['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null], ['Emergency contact', [c.emergencyContactName, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address]]} />
-            <CustomerEditForm membershipId={m.id} fields={settings.formFields} initial={{ fullName: c.fullName, phone: c.normalizedPhone, email: c.email ?? '', dateOfBirth: c.dateOfBirth ?? '', address: c.address ?? '', emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, '') }} />
+            <KV rows={customerRows(c, { withName: true })} />
+            <CustomerEditForm membershipId={m.id} fields={settings.formFields} initial={customerFormValues(c)} />
           </Card>
           <Card title="Payment history">
             <ul className="flex flex-col gap-2">

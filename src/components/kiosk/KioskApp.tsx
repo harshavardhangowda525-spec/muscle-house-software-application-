@@ -1,14 +1,16 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { api, ApiError, hexToRgbTriplet, newSubmissionKey } from '@/lib/api-client';
 import { formatINR } from '@/lib/money';
 import { todayISO } from '@/lib/dates';
 import type { PlanDTO } from '@/lib/plan';
-import { EMPTY_DETAILS, type Continuation, type Details, type Flow, type Guardian, type KioskConfig, type Screen as ScreenName } from './types';
-import { BigButton, ErrorBanner, H1, Icon, Modal, Progress, Screen, Spinner } from './ui';
 import {
-  DetailsForm, PlanSummary, PlansScreen, ReviewList, TermsBody, TermsPending, WelcomeScreen, guardianNeeded, useTermsScroll, validateDetails, type FieldErrors,
+  EMPTY_DETAILS, EMPTY_REQUIREMENT, isPT, type Continuation, type Details, type Flow, type Guardian, type KioskConfig, type Requirement, type Screen as ScreenName,
+} from './types';
+import { Backdrop, BigButton, Confetti, ErrorBanner, Eyebrow, H1, Icon, Modal, Progress, Screen, Spinner } from './ui';
+import {
+  DetailsForm, PlanSummary, PlansScreen, RequirementForm, ReviewList, TermsBody, TermsPending, WelcomeScreen, guardianNeeded, useTermsScroll, validateDetails, validateRequirement, type FieldErrors,
 } from './screens';
 import { PaymentScreen } from './payment';
 import { LookupScreen, type LookupResult } from './lookup';
@@ -19,7 +21,9 @@ interface State {
   screen: ScreenName;
   flow: Flow;
   plan: PlanDTO | null;
+  ptInterested: boolean;
   details: Details;
+  requirement: Requirement;
   startDate: string;
   guardian: Guardian;
   accepted: boolean;
@@ -30,8 +34,8 @@ interface State {
 }
 
 const fresh = (): State => ({
-  screen: 'welcome', flow: 'join', plan: null, details: { ...EMPTY_DETAILS }, startDate: todayISO(), guardian: { ...EMPTY_GUARDIAN },
-  accepted: false, submissionKey: newSubmissionKey(), continuation: null, paymentToken: null, enquiryResult: null,
+  screen: 'welcome', flow: 'join', plan: null, ptInterested: false, details: { ...EMPTY_DETAILS }, requirement: { ...EMPTY_REQUIREMENT }, startDate: todayISO(),
+  guardian: { ...EMPTY_GUARDIAN }, accepted: false, submissionKey: newSubmissionKey(), continuation: null, paymentToken: null, enquiryResult: null,
 });
 
 export default function KioskApp() {
@@ -97,11 +101,12 @@ export default function KioskApp() {
     return () => clearInterval(t);
   }, [s.screen, loadConfig]);
 
-  const go = (screen: ScreenName, patch: Partial<State> = {}) => { setError(null); setS((p) => ({ ...p, ...patch, screen })); window.scrollTo(0, 0); };
+  const go = (screen: ScreenName, patch: Partial<State> = {}) => { setError(null); setTermsReminder(false); setS((p) => ({ ...p, ...patch, screen })); window.scrollTo(0, 0); };
 
   if (!cfg) {
     return (
       <div className="kiosk flex min-h-[100dvh] flex-col items-center justify-center gap-6 p-10 text-center">
+        <Backdrop />
         {cfgError ? (
           <>
             <ErrorBanner message={cfgError} />
@@ -113,42 +118,63 @@ export default function KioskApp() {
   }
 
   const terms = cfg.terms;
-  const isJoin = s.flow === 'join' || s.flow === 'continue';
-  const termsNeeded = s.flow === 'enquiry' ? cfg.enquiryRequiresTerms : s.flow === 'continue' ? !!s.continuation?.termsAcceptanceRequired : true;
-  const steps = s.flow === 'enquiry'
-    ? ['Plan', 'Your details', 'Review', 'Terms']
-    : s.flow === 'continue' ? ['Plan', 'Your details', 'Review', ...(termsNeeded ? ['Terms'] : []), 'Payment'] : ['Plan', 'Your details', 'Review', 'Terms', 'Payment'];
-  const stepIndex: Record<string, number> = { plans: 1, details: 2, review: 3, terms: 4, payment: steps.length };
+  const isEnquiry = s.flow === 'enquiry';
+  const enquiryTerms = !!terms || cfg.enquiryRequiresTerms;
+  const termsNeeded = isEnquiry ? enquiryTerms : s.flow === 'continue' ? !!s.continuation?.termsAcceptanceRequired : true;
+  const steps = isEnquiry
+    ? ['Plans', 'Your requirement', ...(enquiryTerms ? ['Terms'] : [])]
+    : ['Plan', 'Personal details', 'Check details', ...(termsNeeded ? ['Terms'] : []), 'Payment'];
+  const stepIndex: Record<string, number> = isEnquiry
+    ? { plans: 1, requirement: 2, terms: 3 }
+    : { plans: 1, details: 2, review: 3, terms: 4, payment: steps.length };
+  const cancelLabel = isEnquiry ? 'Cancel enquiry' : 'Cancel registration';
 
   const header = (opts: { back?: () => void; showProgress?: boolean; cancelLabel?: string } = {}) => (
-    <header className="flex items-center justify-between gap-4">
-      {opts.back ? (
-        <button type="button" onClick={opts.back} className="inline-flex h-14 items-center gap-2.5 rounded-2xl border border-ink-700 px-5 text-lg font-semibold"><Icon name="back" className="h-[22px] w-[22px]" stroke={2.5} /> Back</button>
-      ) : <span className="w-24" />}
+    <header className="relative z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+      <div>
+        {opts.back && (
+          <motion.button type="button" onClick={opts.back} whileTap={{ scale: 0.95 }} className="glass inline-flex h-14 items-center gap-2.5 rounded-2xl px-5 text-lg font-semibold">
+            <Icon name="back" className="h-[22px] w-[22px]" stroke={2.5} /> Back
+          </motion.button>
+        )}
+      </div>
       {opts.showProgress !== false && stepIndex[s.screen] ? <Progress step={stepIndex[s.screen]} total={steps.length} label={steps[stepIndex[s.screen] - 1]} /> : <span />}
-      <button type="button" onClick={() => (hasEnteredData(s) ? setConfirmCancel(true) : reset())} className="inline-flex h-14 items-center rounded-2xl px-5 text-lg font-semibold text-fog-300">
-        {opts.cancelLabel ?? 'Cancel'}
-      </button>
+      <div className="flex justify-end">
+        <button type="button" onClick={() => (hasEnteredData(s) ? setConfirmCancel(true) : reset())} className="inline-flex h-14 items-center rounded-2xl px-5 text-lg font-semibold text-fog-400">
+          {opts.cancelLabel ?? 'Cancel'}
+        </button>
+      </div>
     </header>
   );
 
   // ---------------- Actions
-  function choosePlan(p: PlanDTO) { go('details', { plan: p }); }
+  function continueFromPlans() {
+    if (isEnquiry) {
+      go('requirement', {
+        requirement: { ...s.requirement, planId: s.plan && !isPT(s.plan) ? s.plan.id : s.requirement.planId, wantsPT: s.ptInterested ? 'yes' : s.requirement.wantsPT },
+      });
+      return;
+    }
+    if (s.plan) go('details');
+  }
+
+  function submitRequirement() {
+    const e = validateRequirement(s.details, s.requirement);
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    if (enquiryTerms) go('terms', { accepted: false });
+    else submitEnquiry();
+  }
 
   function submitDetails() {
-    const e = validateDetails(cfg!, s.details, { startDate: s.startDate, requireStart: cfg!.formFields.preferredStartDate.enabled && cfg!.formFields.preferredStartDate.required, guardian: s.guardian, flow: s.flow });
-    const g = s.flow === 'enquiry' ? 'no' : guardianNeeded(cfg!, s.details.dateOfBirth);
+    const e = validateDetails(cfg!, s.details, { startDate: s.startDate, requireStart: cfg!.formFields.preferredStartDate.enabled && cfg!.formFields.preferredStartDate.required, guardian: s.guardian });
+    const g = guardianNeeded(cfg!, s.details.dateOfBirth);
     setErrors(e);
     if (Object.keys(e).length || g === 'not-allowed' || g === 'too-young') return;
     go('review');
   }
 
   async function continueFromReview() {
-    if (s.flow === 'enquiry') {
-      if (terms || cfg!.enquiryRequiresTerms) go('terms', { accepted: false });
-      else submitEnquiry();
-      return;
-    }
     if (s.flow === 'continue' && s.continuation) {
       // Save confirmed/updated details on the existing customer record (no duplicate customer).
       setBusy(true);
@@ -166,11 +192,11 @@ export default function KioskApp() {
     if (err.issues?.length) {
       const fe: FieldErrors = {};
       for (const i of err.issues) {
-        const k = i.path.replace(/^details\./, '') as keyof FieldErrors;
+        const k = i.path.replace(/^details\./, '').replace(/^wantsPersonalTraining$/, 'wantsPT') as keyof FieldErrors;
         fe[k] = i.message;
       }
       setErrors(fe);
-      go('details');
+      go(isEnquiry ? 'requirement' : 'details');
     }
     setError(err.message);
     if (err.code === 'TERMS_CHANGED' || err.code === 'PLAN_UNAVAILABLE') loadConfig();
@@ -179,9 +205,14 @@ export default function KioskApp() {
   async function submitEnquiry() {
     if (busy) return;
     setBusy(true); setError(null);
+    const r0 = s.requirement;
     try {
       const r = await api<{ enquiryReference: string; firstName: string }>('/api/kiosk/enquiries', {
-        body: { details: payloadDetails(s.details), planId: s.plan?.id ?? null, acceptTerms: s.accepted, termsVersionId: s.accepted ? terms?.id ?? null : null, submissionKey: s.submissionKey },
+        body: {
+          details: { fullName: s.details.fullName.trim(), phone: s.details.phone.trim(), gender: s.details.gender || undefined },
+          planId: r0.planId || null, wantsPersonalTraining: r0.wantsPT === 'yes', leadSource: r0.leadSource || undefined, comments: r0.comments.trim() || undefined,
+          acceptTerms: s.accepted, termsVersionId: s.accepted ? terms?.id ?? null : null, submissionKey: s.submissionKey,
+        },
       });
       go('enquiryDone', { enquiryResult: r });
     } catch (e) { handleError(e); }
@@ -208,12 +239,11 @@ export default function KioskApp() {
 
   function onLookupFound(r: LookupResult) {
     if (r.kind === 'membership') { go('payment', { flow: 'continue', paymentToken: r.token }); return; }
-    const c = r as unknown as Continuation & { details: Details };
+    const c = r as unknown as Continuation & { details: Record<string, string | null> };
     const plan = cfg!.plans.find((p) => p.id === c.interestedPlanId) ?? null;
-    go('continueSummary', {
-      flow: 'continue', continuation: c, plan,
-      details: { ...EMPTY_DETAILS, ...Object.fromEntries(Object.entries(c.details).map(([k, v]) => [k, v ?? ''])) } as Details,
-    });
+    const details = { ...EMPTY_DETAILS, ...Object.fromEntries(Object.entries(c.details).map(([k, v]) => [k, v ?? ''])) } as Details;
+    // Straight into the JOIN THE GYM flow, with their details already filled in.
+    go('plans', { flow: 'continue', continuation: c, plan, details });
   }
 
   // ---------------- Render
@@ -225,63 +255,52 @@ export default function KioskApp() {
 
     case 'plans':
       body = (
-        <PlansScreen key="plans" cfg={cfg} mode={s.flow} selectedId={s.plan?.id ?? null} onSelect={choosePlan} onSkip={() => go('details', { plan: null })}
-          header={header({ back: s.flow === 'continue' ? () => go('continueSummary') : reset })}
-          notice={s.flow !== 'enquiry' && !terms ? <TermsPending /> : undefined} />
+        <PlansScreen key="plans" cfg={cfg} mode={s.flow} selectedId={s.plan?.id ?? null} ptInterested={s.ptInterested}
+          onSelect={(p) => setS((prev) => ({ ...prev, plan: p }))} onTogglePT={() => setS((prev) => ({ ...prev, ptInterested: !prev.ptInterested }))} onContinue={continueFromPlans}
+          header={header({ back: s.flow === 'continue' ? () => go('lookup') : reset, cancelLabel: s.flow === 'join' ? 'Cancel' : isEnquiry ? cancelLabel : 'Cancel' })}
+          notice={<>
+            {s.flow === 'continue' && s.continuation && <WelcomeBack c={s.continuation} />}
+            {!isEnquiry && !terms && <TermsPending />}
+          </>} />
       );
       break;
 
-    case 'continueSummary': {
-      const c = s.continuation!;
-      const changed = c.previousPrice && c.currentPrice && c.previousPrice.payablePaise !== c.currentPrice.payablePaise;
+    case 'requirement':
       body = (
-        <Screen key="cs">
-          {header({ back: () => go('lookup'), showProgress: false })}
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6">
-            <H1>Welcome back, {c.firstName}</H1>
-            <p className="text-xl text-fog-400">We found your enquiry <strong className="text-fog-100">{c.enquiryReference}</strong>. You won’t need to fill in everything again.</p>
-            <div className="card flex flex-col gap-3 p-6 text-lg">
-              {c.currentPrice ? (
-                <div className="flex justify-between gap-4"><span className="text-fog-500">You were interested in</span><strong>{c.currentPrice.planName} · {formatINR(c.currentPrice.payablePaise)}</strong></div>
-              ) : c.planNoLongerAvailable ? (
-                <div className="text-[#F2D36B]">The plan you enquired about is no longer offered. Please choose from the current plans.</div>
-              ) : <div className="text-fog-500">You did not choose a plan last time.</div>}
-              {changed && (
-                <div className="rounded-xl bg-[#2A2410] p-4 text-[17px] text-[#F2D36B]">
-                  Price update: when you enquired, {c.previousPrice!.planName} was {formatINR(c.previousPrice!.payablePaise)}. The current price is {formatINR(c.currentPrice!.payablePaise)}.
-                </div>
-              )}
-              {c.termsAcceptanceRequired && c.termsReason === 'UPDATED' && <div className="text-[17px] text-fog-300">Our terms and conditions have been updated since your visit — you’ll be asked to review them.</div>}
+        <Screen key="requirement">
+          {header({ back: () => go('plans'), cancelLabel })}
+          {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
+          <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitRequirement(); }} noValidate>
+            <div className="flex flex-col gap-1.5">
+              <H1>Tell us about your <span className="lime-text">requirement</span></H1>
+              <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
             </div>
-            <div className="flex flex-wrap gap-4">
-              {s.plan && <BigButton onClick={() => go('details')}>Continue with {s.plan.name}</BigButton>}
-              <BigButton variant={s.plan ? 'secondary' : 'primary'} onClick={() => go('plans')}>{s.plan ? 'Choose a different plan' : 'Choose a plan'}</BigButton>
+            <RequirementForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} req={s.requirement} setReq={(r) => setS((p) => ({ ...p, requirement: r }))} errors={errors} />
+            <div className="mt-auto flex justify-end">
+              <BigButton type="submit" disabled={busy}>{busy ? <Spinner /> : <>Continue <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} /></>}</BigButton>
             </div>
-          </div>
+          </form>
         </Screen>
       );
       break;
-    }
 
     case 'details':
       body = (
         <Screen key="details">
-          {header({ back: () => go(s.flow === 'continue' && !s.plan ? 'continueSummary' : 'plans'), cancelLabel: s.flow === 'enquiry' ? 'Cancel enquiry' : 'Cancel registration' })}
+          {header({ back: () => go('plans'), cancelLabel })}
           {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
-          <div className="grid flex-1 gap-10 lg:grid-cols-[340px_1fr]">
-            <PlanSummary plan={s.plan} onChange={() => go('plans')} />
-            <form className="flex min-w-0 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitDetails(); }} noValidate>
-              <div className="flex flex-col gap-1.5">
-                <H1>{s.flow === 'continue' ? 'Confirm your details' : 'Tell us about you'}</H1>
-                <p className="text-[17px] text-fog-500">Fields marked * are required. Your information stays on this gym’s computer.</p>
-              </div>
-              <DetailsForm cfg={cfg} flow={s.flow} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} startDate={s.startDate}
-                setStartDate={(v) => setS((p) => ({ ...p, startDate: v }))} guardian={s.guardian} setGuardian={(g) => setS((p) => ({ ...p, guardian: g }))} errors={errors} />
-              <div className="mt-auto flex justify-end">
-                <BigButton type="submit">Continue to review <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} /></BigButton>
-              </div>
-            </form>
-          </div>
+          <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitDetails(); }} noValidate>
+            <div className="flex flex-col gap-1.5">
+              <Eyebrow className="!text-accent">Join the gym</Eyebrow>
+              <H1>{s.flow === 'continue' ? <>Confirm your <span className="lime-text">details</span></> : <>Your personal <span className="lime-text">details</span></>}</H1>
+              <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
+            </div>
+            <DetailsForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} startDate={s.startDate}
+              setStartDate={(v) => setS((p) => ({ ...p, startDate: v }))} guardian={s.guardian} setGuardian={(g) => setS((p) => ({ ...p, guardian: g }))} errors={errors} />
+            <div className="mt-auto flex justify-end">
+              <BigButton type="submit">Continue <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} /></BigButton>
+            </div>
+          </form>
         </Screen>
       );
       break;
@@ -289,17 +308,15 @@ export default function KioskApp() {
     case 'review':
       body = (
         <Screen key="review">
-          {header({ back: () => go('details'), cancelLabel: s.flow === 'enquiry' ? 'Cancel enquiry' : 'Cancel registration' })}
+          {header({ back: () => go('details'), cancelLabel })}
           {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
-          <div className="grid flex-1 gap-10 lg:grid-cols-[340px_1fr]">
-            <PlanSummary plan={s.plan} />
+          <div className="grid flex-1 gap-10 lg:grid-cols-[380px_1fr]">
+            <PlanSummary plan={s.plan} onChange={() => go('plans')} />
             <div className="flex flex-col gap-6">
-              <H1>Check your details</H1>
-              <ReviewList cfg={cfg} details={s.details} startDate={s.startDate} plan={s.plan} flow={s.flow} guardian={s.guardian} onEdit={() => go('details')} />
+              <H1>Check your <span className="lime-text">details</span></H1>
+              <ReviewList cfg={cfg} details={s.details} startDate={s.startDate} guardian={s.guardian} onEdit={() => go('details')} />
               <div className="mt-auto flex justify-end">
-                <BigButton onClick={continueFromReview} disabled={busy}>
-                  {busy ? <Spinner /> : s.flow === 'enquiry' && !(cfg.enquiryRequiresTerms || terms) ? 'Submit enquiry' : 'Looks good — continue'}
-                </BigButton>
+                <BigButton onClick={continueFromReview} disabled={busy}>{busy ? <Spinner /> : <>Looks good — continue <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} /></>}</BigButton>
               </div>
             </div>
           </div>
@@ -308,17 +325,19 @@ export default function KioskApp() {
       break;
 
     case 'terms': {
-      const isEnq = s.flow === 'enquiry';
-      const blocked = !terms && (isJoin || cfg.enquiryRequiresTerms);
+      const blocked = !terms && (!isEnquiry || cfg.enquiryRequiresTerms);
       body = (
         <Screen key="terms" className="!gap-5">
-          {header({ back: () => go('review'), cancelLabel: isEnq ? 'Cancel enquiry' : 'Cancel registration' })}
+          {header({ back: () => go(isEnquiry ? 'requirement' : 'review'), cancelLabel })}
           <div className="flex flex-wrap items-end justify-between gap-6">
-            <H1>{terms?.title ?? 'Gym terms & conditions'}</H1>
+            <div className="flex flex-col gap-1.5">
+              <H1>Terms &amp; <span className="lime-text">conditions</span></H1>
+              <p className="text-[17px] text-fog-400">Please read all the terms &amp; conditions and accept them to continue.</p>
+            </div>
             {terms && (
               <div className="flex gap-2.5 text-sm text-fog-300">
-                <span className="rounded-[10px] border border-ink-700 bg-ink-850 px-3 py-2">Version {terms.version}</span>
-                <span className="rounded-[10px] border border-ink-700 bg-ink-850 px-3 py-2">Effective {terms.effectiveDate}</span>
+                <span className="glass rounded-[10px] px-3 py-2">Version {terms.version}</span>
+                <span className="glass rounded-[10px] px-3 py-2">Effective {terms.effectiveDate}</span>
               </div>
             )}
           </div>
@@ -327,25 +346,29 @@ export default function KioskApp() {
             <div className="flex flex-1 flex-col gap-5">
               <TermsPending />
               <p className="text-lg text-fog-400">{blocked ? 'Registration is locked until the gym owner publishes the official terms. Please ask at reception — staff can save your interest as an enquiry.' : ''}</p>
-              {isEnq && !cfg.enquiryRequiresTerms && <div className="flex justify-end"><BigButton onClick={submitEnquiry} disabled={busy}>{busy ? <Spinner /> : 'Submit enquiry'}</BigButton></div>}
+              {isEnquiry && !cfg.enquiryRequiresTerms && <div className="flex justify-end"><BigButton onClick={submitEnquiry} disabled={busy}>{busy ? <Spinner /> : 'Submit enquiry'}</BigButton></div>}
               {blocked && <div className="flex justify-end"><BigButton variant="secondary" onClick={reset}>Back to start</BigButton></div>}
             </div>
           ) : (
             <>
-              <div ref={scrollTerms.ref} onScroll={scrollTerms.onScroll} className="card min-h-0 flex-1 overflow-y-auto px-8 py-7" style={{ maxHeight: 'calc(100dvh - 330px)' }} tabIndex={0} aria-label="Terms and conditions text">
-                <TermsBody terms={terms} />
+              <div className="relative min-h-0 flex-1">
+                <div ref={scrollTerms.ref} onScroll={scrollTerms.onScroll} className="glass h-full overflow-y-auto rounded-[28px] px-8 py-7" style={{ maxHeight: 'calc(100dvh - 350px)' }} tabIndex={0} aria-label="Terms and conditions text">
+                  <TermsBody terms={terms} plan={isEnquiry ? null : s.plan} />
+                </div>
+                {!scrollTerms.reachedEnd && <div aria-hidden="true" className="pointer-events-none absolute inset-x-px bottom-px h-20 rounded-b-[28px] bg-gradient-to-t from-ink-950/90 to-transparent" />}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-6">
-                <label className={`flex flex-1 cursor-pointer items-center gap-4 rounded-2xl py-3.5 pl-3.5 pr-5 text-lg transition ${termsReminder && !s.accepted ? 'border-2 border-[#F0786A] bg-[#2A1714]' : 'border border-ink-700'}`}>
+                <motion.label animate={termsReminder && !s.accepted ? { x: [0, -8, 8, -5, 5, 0] } : {}} transition={{ duration: 0.45 }}
+                  className={`flex flex-1 cursor-pointer items-center gap-4 rounded-2xl py-3.5 pl-3.5 pr-5 text-lg transition-colors ${termsReminder && !s.accepted ? 'border-2 border-[#F0786A] bg-[#2A1714]' : s.accepted ? 'border border-accent/50 bg-accent/[0.07]' : 'glass'}`}>
                   <input type="checkbox" checked={s.accepted} aria-invalid={termsReminder && !s.accepted} aria-describedby={termsReminder && !s.accepted ? 'terms-reminder' : undefined}
                     onChange={(e) => { setS((p) => ({ ...p, accepted: e.target.checked })); if (e.target.checked) setTermsReminder(false); }} className="h-8 w-8 flex-none accent-[rgb(var(--accent))]" />
-                  I have read and accept the gym terms and conditions (v{terms.version}){guardianNeeded(cfg, s.details.dateOfBirth) === 'required' && !isEnq ? ', with my guardian’s consent' : ''}
-                </label>
+                  I have read and accept the gym terms and conditions (v{terms.version}){!isEnquiry && s.plan?.conditions.length ? ' and the package terms' : ''}{!isEnquiry && guardianNeeded(cfg, s.details.dateOfBirth) === 'required' ? ', with my guardian’s consent' : ''}
+                </motion.label>
                 <BigButton disabled={busy} onClick={() => {
                   // Terms must be accepted to continue; remind the customer instead of silently blocking.
                   if (!s.accepted) { setTermsReminder(true); return; }
-                  if (isEnq) submitEnquiry(); else submitRegistration();
-                }}>{busy ? <Spinner /> : isEnq ? 'Accept & submit enquiry' : 'Confirm & continue'}</BigButton>
+                  if (isEnquiry) submitEnquiry(); else submitRegistration();
+                }}>{busy ? <Spinner /> : <><Icon name="check" className="h-6 w-6" stroke={3} /> {isEnquiry ? 'Accept & submit' : 'Accept & continue'}</>}</BigButton>
               </div>
               {termsReminder && !s.accepted && (
                 <p id="terms-reminder" role="alert" className="-mt-2 flex items-center gap-2 text-[17px] font-semibold text-[#F59A8F]">
@@ -374,32 +397,66 @@ export default function KioskApp() {
   }
 
   return (
-    <div className="kiosk min-h-[100dvh]">
-      <AnimatePresence mode="wait">{body}</AnimatePresence>
-      <AnimatePresence>
-        {confirmCancel && (
-          <Modal labelledBy="cx-title">
-            <h2 id="cx-title" className="font-display text-[40px] font-extrabold uppercase leading-none">Discard your details?</h2>
-            <p className="text-lg text-fog-400">Everything you entered will be cleared from this screen.</p>
-            <div className="flex w-full gap-3.5">
-              <button type="button" onClick={() => setConfirmCancel(false)} className="h-[68px] flex-1 rounded-[18px] border border-ink-700 text-lg font-semibold">Keep going</button>
-              <button type="button" onClick={reset} className="h-[68px] flex-1 rounded-[18px] bg-[#F0786A] text-lg font-bold text-ink-950">Discard</button>
-            </div>
-          </Modal>
-        )}
-        {idleLeft !== null && (
-          <Modal labelledBy="idle-title">
-            <div className="flex h-32 w-32 items-center justify-center rounded-full border-[6px] border-accent font-display text-[56px] font-extrabold">{idleLeft}</div>
-            <h2 id="idle-title" className="font-display text-[44px] font-extrabold uppercase leading-none">Still there?</h2>
-            <p className="text-lg leading-relaxed text-fog-400">For your privacy, this form will be cleared and the kiosk will return to the welcome screen.</p>
-            <div className="flex w-full gap-3.5">
-              <button type="button" onClick={reset} className="h-[68px] flex-1 rounded-[18px] border border-ink-700 text-lg font-semibold">Start over</button>
-              <button type="button" onClick={() => { lastActivity.current = Date.now(); setIdleLeft(null); }} className="h-[68px] flex-[1.4] rounded-[18px] bg-accent text-lg font-bold text-ink-950">I’m still here</button>
-            </div>
-          </Modal>
-        )}
-      </AnimatePresence>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="kiosk min-h-[100dvh]">
+        <Backdrop />
+        <AnimatePresence mode="wait">{body}</AnimatePresence>
+        <AnimatePresence>
+          {confirmCancel && (
+            <Modal labelledBy="cx-title">
+              <h2 id="cx-title" className="font-display text-[40px] font-extrabold uppercase leading-none">Discard your details?</h2>
+              <p className="text-lg text-fog-400">Everything you entered will be cleared from this screen.</p>
+              <div className="flex w-full gap-3.5">
+                <button type="button" onClick={() => setConfirmCancel(false)} className="h-[68px] flex-1 rounded-[18px] border border-white/10 text-lg font-semibold">Keep going</button>
+                <button type="button" onClick={reset} className="h-[68px] flex-1 rounded-[18px] bg-[#F0786A] text-lg font-bold text-ink-950">Discard</button>
+              </div>
+            </Modal>
+          )}
+          {idleLeft !== null && (
+            <Modal labelledBy="idle-title">
+              <div className="relative flex h-32 w-32 items-center justify-center">
+                <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
+                  <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="6" />
+                  <circle cx="50" cy="50" r="45" fill="none" stroke="rgb(var(--accent))" strokeWidth="6" strokeLinecap="round" strokeDasharray={282.7}
+                    strokeDashoffset={282.7 * (1 - idleLeft / cfg.kiosk.warningSeconds)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+                </svg>
+                <span className="font-display text-[56px] font-extrabold">{idleLeft}</span>
+              </div>
+              <h2 id="idle-title" className="font-display text-[44px] font-extrabold uppercase leading-none">Still there?</h2>
+              <p className="text-lg leading-relaxed text-fog-400">For your privacy, this form will be cleared and the kiosk will return to the welcome screen.</p>
+              <div className="flex w-full gap-3.5">
+                <button type="button" onClick={reset} className="h-[68px] flex-1 rounded-[18px] border border-white/10 text-lg font-semibold">Start over</button>
+                <button type="button" onClick={() => { lastActivity.current = Date.now(); setIdleLeft(null); }} className="h-[68px] flex-[1.4] rounded-[18px] bg-accent text-lg font-bold text-ink-950">I’m still here</button>
+              </div>
+            </Modal>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
+  );
+}
+
+function WelcomeBack({ c }: { c: Continuation }) {
+  const changed = c.previousPrice && c.currentPrice && c.previousPrice.payablePaise !== c.currentPrice.payablePaise;
+  return (
+    <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="glass ring-lime flex flex-col gap-2 rounded-[24px] px-6 py-5">
+      <div className="flex flex-wrap items-center gap-3 text-xl">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-ink-950"><Icon name="user" className="h-5 w-5" stroke={2.6} /></span>
+        <span>Welcome back, <strong className="text-accent">{c.firstName}</strong>! We found your enquiry <strong>{c.enquiryReference}</strong> — your details are already filled in.</span>
+      </div>
+      <div className="pl-[52px] text-[17px] text-fog-400">
+        {c.currentPrice ? <>You were interested in <strong className="text-fog-100">{c.currentPrice.planName} · {formatINR(c.currentPrice.payablePaise)}</strong>. It’s selected below — tap Continue, or choose another plan.</>
+          : c.planNoLongerAvailable ? <span className="text-[#F2D36B]">The plan you enquired about is no longer offered. Please choose from the current plans.</span>
+          : 'Choose your plan below to join.'}
+        {c.wantsPersonalTraining && <> You also asked about <strong className="text-fog-100">personal training</strong>.</>}
+      </div>
+      {changed && (
+        <div className="ml-[52px] rounded-xl bg-[#2A2410] p-3.5 text-[16px] text-[#F2D36B]">
+          Price update: when you enquired, {c.previousPrice!.planName} was {formatINR(c.previousPrice!.payablePaise)}. The current price is {formatINR(c.currentPrice!.payablePaise)}.
+        </div>
+      )}
+      {c.termsAcceptanceRequired && c.termsReason === 'UPDATED' && <div className="pl-[52px] text-[16px] text-fog-300">Our terms and conditions have been updated since your visit — you’ll be asked to review them.</div>}
+    </motion.div>
   );
 }
 
@@ -412,17 +469,23 @@ function EnquiryDone({ r, onDone, seconds }: { r: { enquiryReference: string; fi
   useEffect(() => { if (left <= 0) onDone(); }, [left, onDone]);
   return (
     <Screen className="items-center justify-center !gap-7 text-center">
-      <div className="flex h-[120px] w-[120px] items-center justify-center rounded-full bg-accent text-ink-950"><Icon name="check" className="h-[60px] w-[60px]" stroke={3} /></div>
-      <h1 className="font-display text-[80px] font-extrabold uppercase leading-[0.95]">Thanks, {r.firstName}!</h1>
-      <p className="max-w-[720px] text-[21px] leading-relaxed text-fog-400">Your enquiry has been saved. When you are ready to join, return to this kiosk and select <strong className="text-fog-100">Already Enquired</strong> to continue.</p>
-      <div className="flex flex-col items-center gap-2.5 rounded-3xl border border-dashed border-accent bg-ink-850 px-14 py-7">
-        <div className="text-sm font-semibold tracking-[0.1em] text-fog-500">YOUR ENQUIRY REFERENCE</div>
+      <Confetti count={36} />
+      <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 15 }}
+        className="flex h-[124px] w-[124px] items-center justify-center rounded-full bg-accent text-ink-950 shadow-[0_0_80px_rgb(var(--accent)/0.55)]">
+        <Icon name="check" className="h-[62px] w-[62px]" stroke={3} />
+      </motion.div>
+      <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="font-display text-[84px] font-extrabold uppercase leading-[0.95]">
+        Thank you, <span className="lime-text">{r.firstName}!</span>
+      </motion.h1>
+      <p className="max-w-[720px] text-[21px] leading-relaxed text-fog-400">Your enquiry has been saved — our team will get in touch with you. When you are ready to join, come back to this screen, tap <strong className="text-fog-100">Already enquired?</strong> and enter your mobile number.</p>
+      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 }} className="glass ring-lime flex flex-col items-center gap-2.5 rounded-3xl px-14 py-7">
+        <Eyebrow>Your reference ID · optional</Eyebrow>
         <div className="font-display text-[56px] font-extrabold leading-none tracking-wide text-accent md:text-[64px]">{r.enquiryReference}</div>
-        <div className="text-[15px] text-fog-500">Take a photo of this, or ask reception to note it down.</div>
-      </div>
-      <BigButton onClick={onDone}>Done</BigButton>
+        <div className="text-[15px] text-fog-500">No need to remember it — your mobile number is enough to continue.</div>
+      </motion.div>
+      <BigButton onClick={onDone} className="min-w-[240px]">Done</BigButton>
       <div className="flex items-center gap-2.5 text-sm text-fog-600">
-        <span className="inline-block h-1 w-[120px] overflow-hidden rounded-sm bg-ink-700"><span className="block h-full bg-fog-600 transition-all" style={{ width: `${Math.max(0, (left / seconds) * 100)}%` }} /></span>
+        <span className="inline-block h-1 w-[120px] overflow-hidden rounded-sm bg-white/10"><span className="block h-full bg-fog-600 transition-all" style={{ width: `${Math.max(0, (left / seconds) * 100)}%` }} /></span>
         Returning to welcome screen in {Math.max(0, left)}s
       </div>
     </Screen>
@@ -430,7 +493,7 @@ function EnquiryDone({ r, onDone, seconds }: { r: { enquiryReference: string; fi
 }
 
 function hasEnteredData(s: State) {
-  return !!(s.details.fullName || s.details.phone || s.details.email || s.plan || s.continuation);
+  return !!(s.details.fullName || s.details.phone || s.details.email || s.plan || s.ptInterested || s.continuation);
 }
 
 function payloadDetails(d: Details) {

@@ -52,6 +52,8 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
           <F label="Contact email"><input className="field h-11" value={s.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} maxLength={120} /></F>
           <F label="Gym address" wide><input className="field h-11" value={s.address} onChange={(e) => set('address', e.target.value)} maxLength={300} /></F>
           <F label="Membership card note (under the plan heading)"><input className="field h-11" value={s.membershipCardNote} onChange={(e) => set('membershipCardNote', e.target.value)} maxLength={160} /></F>
+          <F label="Offer title on the kiosk" hint="e.g. New Year Fitness Offer. Leave blank to hide the offer banner and ticker."><input className="field h-11" value={s.promo.title} onChange={(e) => set('promo', { ...s.promo, title: e.target.value })} maxLength={60} /></F>
+          <F label="Offer tagline" hint="One line under the offer title."><input className="field h-11" value={s.promo.tagline} onChange={(e) => set('promo', { ...s.promo, tagline: e.target.value })} maxLength={200} /></F>
           <F label="PDF footer note (e.g. GSTIN, registered name)"><input className="field h-11" value={s.pdfFooterNote} onChange={(e) => set('pdfFooterNote', e.target.value)} maxLength={300} /></F>
         </div>
         <div className="flex flex-wrap items-center gap-4 border-t border-ink-750 pt-4">
@@ -122,7 +124,12 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
           <F label="Warning shown for (seconds)"><input type="number" min={5} max={60} className="field h-11" value={s.kiosk.warningSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, warningSeconds: Number(e.target.value) })} /></F>
           <F label="Return to welcome after finishing (seconds)"><input type="number" min={10} max={300} className="field h-11" value={s.kiosk.completionResetSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, completionResetSeconds: Number(e.target.value) })} /></F>
         </div>
-        <Toggle label="Pause kiosk enquiries until official terms are published (once terms are published, every enquiry and registration must accept them)" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { requireTermsAcceptance: v })} />
+        <F label="“How did you hear about us?” options on the enquiry form" hint="One option per line, up to 20.">
+          <textarea className="field min-h-[140px] py-2.5" value={s.enquiry.leadSources.join('\n')}
+            onChange={(e) => set('enquiry', { ...s.enquiry, leadSources: e.target.value.split('\n').map((x) => x.slice(0, 40)).filter((x, i, a) => x.trim() || i === a.length - 1).slice(0, 20) })}
+            onBlur={() => set('enquiry', { ...s.enquiry, leadSources: s.enquiry.leadSources.map((x) => x.trim()).filter(Boolean) })} />
+        </F>
+        <Toggle label="Pause kiosk enquiries until official terms are published (once terms are published, every enquiry and registration must accept them)" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { ...s.enquiry, requireTermsAcceptance: v })} />
       </Section>
 
       <Section title="Minors" sub="Only enable if the gym accepts members under the age below. Date of birth must be shown on the form for age checks to work.">
