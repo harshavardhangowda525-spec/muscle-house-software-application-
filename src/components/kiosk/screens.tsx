@@ -103,13 +103,13 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
       </header>
 
       <main className="relative grid flex-1 items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
-        <motion.section variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-6">
+        <motion.section variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-5">
           <motion.div variants={rise} className="inline-flex items-center gap-2.5 self-start rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-sm text-fog-300">
             <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" /></span>
             Welcome — tap an option to begin
           </motion.div>
           {b.promoTitle && <motion.div variants={rise} className="gold-text font-display text-3xl font-extrabold uppercase tracking-[0.06em]">{b.promoTitle}</motion.div>}
-          <motion.h1 variants={rise} className="font-display text-[76px] font-extrabold uppercase leading-[0.9] md:text-[100px] xl:text-[112px]">
+          <motion.h1 variants={rise} className="font-display text-[68px] font-extrabold uppercase leading-[0.9] md:text-[80px] xl:text-[92px]">
             {words.join(' ')} {last && <span className="lime-text">{last}</span>}
           </motion.h1>
           {b.welcomeMessage && <motion.p variants={rise} className="max-w-[500px] text-xl leading-relaxed text-fog-400">{b.welcomeMessage}</motion.p>}
@@ -581,9 +581,9 @@ export function RequirementForm({ cfg, details, setDetails, req, setReq, errors 
         <Segmented id="rq-pt" value={req.wantsPT} options={[{ value: 'yes', label: 'Yes', icon: 'whistle' }, { value: 'no', label: 'No' }]} onChange={(v) => setReq({ ...req, wantsPT: v })} invalid={!!errors.wantsPT} />
       </FieldShell>
       <FieldShell id="rq-comments" label="Any comments or requirements" optional error={errors.comments} className="md:col-span-2">
-        <textarea id="rq-comments" value={req.comments} onChange={(e) => setReq({ ...req, comments: e.target.value.slice(0, 500) })} rows={3}
+        <textarea id="rq-comments" value={req.comments} onChange={(e) => setReq({ ...req, comments: e.target.value.slice(0, 500) })} rows={2}
           placeholder="e.g. weight loss, evening timings, an injury we should know about"
-          className="min-h-[112px] w-full resize-none rounded-[14px] border border-white/10 bg-black/30 px-5 py-4 text-xl text-fog-100 outline-none focus:border-accent" />
+          className="min-h-[88px] w-full resize-none rounded-[14px] border border-white/10 bg-black/30 px-5 py-4 text-xl text-fog-100 outline-none focus:border-accent" />
         <span className="self-end text-xs text-fog-600">{req.comments.length}/500</span>
       </FieldShell>
     </Panel>
