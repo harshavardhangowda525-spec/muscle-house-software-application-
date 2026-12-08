@@ -9,7 +9,7 @@ import { rateLimit } from '../rateLimit';
 import { issueKioskToken } from '../tokens';
 import { createCustomer, updateCustomerDetails } from './customers';
 import { getActiveTerms, getUsableTerms, needsTermsAcceptance, recordAcceptance } from './terms';
-import { customerDetailsSchema, stripDisabled } from '@/lib/customer-schema';
+import { customerDetailsSchema, enquiryContactSchema, stripDisabled } from '@/lib/customer-schema';
 import { normalizePhone, isValidMobile } from '@/lib/phone';
 import { toPlanDTO, snapshotOf, parseSnapshot } from '@/lib/plan';
 
@@ -21,14 +21,17 @@ const submissionKey = z.string().regex(/^[A-Za-z0-9-]{16,64}$/);
 export async function createKioskEnquiry(input: unknown) {
   const settings = await getSettings();
   const schema = z.object({
-    details: customerDetailsSchema(settings.formFields),
+    details: enquiryContactSchema,
     planId: z.string().min(1).nullable().optional(),
+    wantsPersonalTraining: z.boolean({ required_error: 'Tell us if you would like personal training', invalid_type_error: 'Tell us if you would like personal training' }),
+    leadSource: z.string().trim().max(40).optional().transform((v) => (v ? v : undefined)),
+    comments: z.string().trim().max(500, 'Please keep this under 500 characters').optional().transform((v) => (v ? v : undefined)),
     acceptTerms: z.boolean().default(false),
     termsVersionId: z.string().nullable().optional(),
     submissionKey,
   });
   const v = schema.parse(input);
-  const details = stripDisabled(v.details, settings.formFields);
+  const details = { ...v.details, gender: settings.formFields.gender.enabled ? v.details.gender : undefined };
 
   const existing = await prisma.enquiry.findUnique({ where: { submissionKey: v.submissionKey }, include: { customer: true } });
   if (existing) return { enquiryReference: existing.enquiryReference, firstName: existing.customer.fullName.split(' ')[0], enquiryId: existing.id, duplicateSubmission: true };
@@ -53,7 +56,10 @@ export async function createKioskEnquiry(input: unknown) {
     const customer = await createCustomer(tx, details);
     const ref = await nextReference(tx, 'ENQ', settings.referencePrefix);
     const enquiry = await tx.enquiry.create({
-      data: { enquiryReference: ref, customerId: customer.id, interestedPlanId: planId, interestedPlanSnapshot: snapshot, status: 'NEW', source: 'KIOSK', submissionKey: v.submissionKey },
+      data: {
+        enquiryReference: ref, customerId: customer.id, interestedPlanId: planId, interestedPlanSnapshot: snapshot, status: 'NEW', source: 'KIOSK', submissionKey: v.submissionKey,
+        leadSource: v.leadSource ?? null, wantsPersonalTraining: v.wantsPersonalTraining, comments: v.comments ?? null,
+      },
     });
     if (terms && v.termsVersionId) {
       await recordAcceptance(tx, { customerId: customer.id, termsVersionId: v.termsVersionId, context: 'ENQUIRY', enquiryId: enquiry.id });
@@ -64,41 +70,65 @@ export async function createKioskEnquiry(input: unknown) {
   return result;
 }
 
+const OPEN_MEMBERSHIP = ['PENDING_PAYMENT', 'AWAITING_VERIFICATION'];
+
 /**
- * Returning-customer verification: BOTH the mobile number and the reference
- * must match. Failures are indistinguishable and rate limited per device and per number.
+ * Returning customer ("Already enquired?"): the customer enters EITHER their mobile
+ * number OR their reference, as the gym owner asked. Attempts are rate limited per
+ * device and per number/reference, and failures are indistinguishable. Only the
+ * details needed to continue are returned.
  */
 export async function lookupForContinuation(input: unknown, ip: string) {
-  const v = z.object({ phone: z.string().max(20), reference: z.string().max(40) }).parse(input);
+  const v = z.object({ phone: z.string().max(20).optional(), reference: z.string().max(40).optional() }).parse(input);
+  const phone = v.phone ? normalizePhone(v.phone) : '';
+  const reference = (v.reference ?? '').trim().toUpperCase().replace(/\s+/g, '');
   const deviceLimit = rateLimit(`lookup-ip:${ip}`, 8, 15 * 60 * 1000);
-  const phone = normalizePhone(v.phone);
-  const phoneLimit = rateLimit(`lookup-phone:${phone}`, 5, 60 * 60 * 1000);
-  if (!deviceLimit.ok || !phoneLimit.ok) {
+  const keyLimit = rateLimit(`lookup-key:${phone || reference}`, 5, 60 * 60 * 1000);
+  if (!deviceLimit.ok || !keyLimit.ok) {
     throw new AppError('Too many attempts. For your security, please ask reception to help you continue.', 429, 'RATE_LIMITED');
   }
-  const generic = new AppError('We could not find a match. Check your mobile number and reference, or ask reception for help.', 404, 'NO_MATCH');
-  const reference = v.reference.trim().toUpperCase().replace(/\s+/g, '');
-  if (!isValidMobile(phone) || !REFERENCE_PATTERN.test(reference)) throw generic;
+  const generic = new AppError('We could not find a match. Check your mobile number or reference, or ask reception for help.', 404, 'NO_MATCH');
 
-  if (reference.includes('-ENQ-')) {
-    const enquiry = await prisma.enquiry.findUnique({ where: { enquiryReference: reference }, include: { customer: true } });
-    if (!enquiry || enquiry.archivedAt || enquiry.customer.normalizedPhone !== phone || enquiry.customer.archivedAt) throw generic;
-    if (enquiry.status === 'CLOSED') throw new AppError('This enquiry has been closed. Please ask reception to help you.', 409, 'ENQUIRY_CLOSED');
-    // An enquiry that already has an open registration continues to that registration's payment.
-    const open = await prisma.membership.findFirst({
-      where: { enquiryId: enquiry.id, membershipStatus: { in: ['PENDING_PAYMENT', 'AWAITING_VERIFICATION'] } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (open) return membershipContinuation(open.id);
-    if (enquiry.status === 'CONVERTED') throw new AppError('This enquiry is already a membership. Please ask reception if you need help.', 409, 'ALREADY_CONVERTED');
-    return enquiryContinuation(enquiry.id);
+  if (reference) {
+    if (!REFERENCE_PATTERN.test(reference)) throw generic;
+    if (phone && !isValidMobile(phone)) throw generic;
+    if (reference.includes('-ENQ-')) {
+      const enquiry = await prisma.enquiry.findUnique({ where: { enquiryReference: reference }, include: { customer: true } });
+      if (!enquiry || enquiry.archivedAt || enquiry.customer.archivedAt) throw generic;
+      if (phone && enquiry.customer.normalizedPhone !== phone) throw generic;
+      return continueEnquiry(enquiry);
+    }
+    const m = await prisma.membership.findUnique({ where: { membershipReference: reference }, include: { customer: true } });
+    if (!m || m.customer.archivedAt) throw generic;
+    if (phone && m.customer.normalizedPhone !== phone) throw generic;
+    if (!OPEN_MEMBERSHIP.includes(m.membershipStatus)) {
+      throw new AppError('This registration needs no further action at the kiosk. Please ask reception if you need help.', 409, 'NOTHING_TO_CONTINUE');
+    }
+    return membershipContinuation(m.id);
   }
-  const m = await prisma.membership.findUnique({ where: { membershipReference: reference }, include: { customer: true } });
-  if (!m || m.customer.normalizedPhone !== phone) throw generic;
-  if (!['PENDING_PAYMENT', 'AWAITING_VERIFICATION'].includes(m.membershipStatus)) {
-    throw new AppError('This registration needs no further action at the kiosk. Please ask reception if you need help.', 409, 'NOTHING_TO_CONTINUE');
-  }
-  return membershipContinuation(m.id);
+
+  if (!isValidMobile(phone)) throw generic;
+  // Mobile only: an unpaid registration comes first, then the newest open enquiry.
+  const open = await prisma.membership.findFirst({
+    where: { membershipStatus: { in: OPEN_MEMBERSHIP }, customer: { normalizedPhone: phone, archivedAt: null } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (open) return membershipContinuation(open.id);
+  const enquiry = await prisma.enquiry.findFirst({
+    where: { archivedAt: null, status: { notIn: ['CLOSED', 'CONVERTED'] }, customer: { normalizedPhone: phone, archivedAt: null } },
+    orderBy: { createdAt: 'desc' }, include: { customer: true },
+  });
+  if (!enquiry) throw generic;
+  return continueEnquiry(enquiry);
+}
+
+async function continueEnquiry(enquiry: { id: string; status: string }) {
+  if (enquiry.status === 'CLOSED') throw new AppError('This enquiry has been closed. Please ask reception to help you.', 409, 'ENQUIRY_CLOSED');
+  // An enquiry that already has an open registration continues to that registration's payment.
+  const open = await prisma.membership.findFirst({ where: { enquiryId: enquiry.id, membershipStatus: { in: OPEN_MEMBERSHIP } }, orderBy: { createdAt: 'desc' } });
+  if (open) return membershipContinuation(open.id);
+  if (enquiry.status === 'CONVERTED') throw new AppError('This enquiry is already a membership. Please ask reception if you need help.', 409, 'ALREADY_CONVERTED');
+  return enquiryContinuation(enquiry.id);
 }
 
 async function enquiryContinuation(enquiryId: string) {
@@ -115,6 +145,8 @@ async function enquiryContinuation(enquiryId: string) {
     details: {
       fullName: e.customer.fullName,
       phone: e.customer.normalizedPhone,
+      gender: e.customer.gender ?? '',
+      emergencyContactRelation: e.customer.emergencyContactRelation ?? '',
       email: e.customer.email ?? '',
       dateOfBirth: e.customer.dateOfBirth ?? '',
       address: e.customer.address ?? '',
@@ -122,6 +154,7 @@ async function enquiryContinuation(enquiryId: string) {
       emergencyContactPhone: (e.customer.emergencyContactPhone ?? '').replace(/\D/g, ''),
     },
     interestedPlanId: current?.id ?? null,
+    wantsPersonalTraining: e.wantsPersonalTraining ?? false,
     previousPrice: snap ? { planName: snap.name, payablePaise: snap.breakdown.payableAmountPaise } : null,
     currentPrice: current ? { planName: current.name, payablePaise: current.breakdown.payableAmountPaise } : null,
     planNoLongerAvailable: !!e.interestedPlanId && !current,

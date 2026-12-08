@@ -6,6 +6,7 @@ import { MEMBERSHIP_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels';
 import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import { parseSnapshot } from '@/lib/plan';
+import { customerFormValues, customerRows } from '@/lib/customer-view';
 import { Card, KV, PageHeader, Pill } from '@/components/admin/ui';
 import { NoteForm, PdfButtons } from '@/components/admin/client';
 import { CustomerEditForm } from '../../enquiries/[id]/forms';
@@ -41,8 +42,8 @@ export default async function MemberDetail({ params }: { params: { id: string } 
             <p className="text-xs text-fog-600">Prices are a snapshot from registration time; later plan changes do not alter this record.</p>
           </Card>
           <Card title="Member details">
-            <KV rows={[['Full name', c.fullName], ['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null], ['Emergency contact', [c.emergencyContactName, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address]]} />
-            <CustomerEditForm membershipId={m.id} fields={settings.formFields} initial={{ fullName: c.fullName, phone: c.normalizedPhone, email: c.email ?? '', dateOfBirth: c.dateOfBirth ?? '', address: c.address ?? '', emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, '') }} />
+            <KV rows={customerRows(c, { withName: true })} />
+            <CustomerEditForm membershipId={m.id} fields={settings.formFields} initial={customerFormValues(c)} />
           </Card>
           <Card title="Payment history">
             <ul className="flex flex-col gap-2">

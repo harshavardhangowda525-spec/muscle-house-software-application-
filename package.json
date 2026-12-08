@@ -12,6 +12,7 @@
     "db:seed-demo": "node scripts/prepare-env.mjs && tsx scripts/seed-demo.ts",
     "db:init-production": "node scripts/prepare-env.mjs && tsx scripts/init-production.ts",
     "admin:create": "node scripts/prepare-env.mjs && tsx scripts/create-admin.ts",
+    "plans:load-offer": "node scripts/prepare-env.mjs && tsx scripts/load-offer.ts",
     "backup": "node scripts/prepare-env.mjs && tsx scripts/backup-cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",

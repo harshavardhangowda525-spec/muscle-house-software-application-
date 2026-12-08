@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api-client';
 import { todayISO } from '@/lib/dates';
 import { ENQUIRY_STATUS_LABEL } from '@/lib/labels';
-import { FIELD_LABELS, type AppSettings, type FieldKey } from '@/lib/settings-schema';
+import { FIELD_LABELS, GENDERS, type AppSettings, type FieldKey } from '@/lib/settings-schema';
 import { FormError, useApiForm } from '@/components/admin/client';
 
 const EDITABLE = ['NEW', 'INTERESTED', 'FOLLOW_UP', 'READY', 'CLOSED'];
@@ -63,14 +63,14 @@ export function EnquiryControls({ enquiryId, status, archived, interestedPlanId,
   );
 }
 
-type D = { fullName: string; phone: string; email: string; dateOfBirth: string; address: string; emergencyContactName: string; emergencyContactPhone: string };
+type D = { fullName: string; phone: string; gender: string; email: string; dateOfBirth: string; address: string; emergencyContactName: string; emergencyContactPhone: string; emergencyContactRelation: string };
 
 export function CustomerEditForm({ enquiryId, membershipId, fields, initial }: { enquiryId?: string; membershipId?: string; fields: AppSettings['formFields']; initial: D }) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState<D>(initial);
   const f = useApiForm();
   if (!open) return <div><button type="button" className="btn-secondary h-9 px-3 text-sm" onClick={() => setOpen(true)}>Edit details</button></div>;
-  const keys: (keyof D)[] = ['fullName', 'phone', ...(['email', 'dateOfBirth', 'emergencyContactName', 'emergencyContactPhone', 'address'] as FieldKey[]).filter((k) => fields[k].enabled)] as (keyof D)[];
+  const keys: (keyof D)[] = ['fullName', 'phone', ...(['gender', 'email', 'dateOfBirth', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'address'] as FieldKey[]).filter((k) => fields[k].enabled)] as (keyof D)[];
   const label = (k: keyof D) => (k === 'fullName' ? 'Full name' : k === 'phone' ? 'Mobile (10 digits)' : FIELD_LABELS[k as FieldKey]);
   return (
     <form className="grid grid-cols-1 gap-3 border-t border-ink-750 pt-4 sm:grid-cols-2" onSubmit={async (e) => {
@@ -84,7 +84,11 @@ export function CustomerEditForm({ enquiryId, membershipId, fields, initial }: {
       {keys.map((k) => (
         <label key={k} className={`flex flex-col gap-1.5 ${k === 'address' ? 'sm:col-span-2' : ''}`}>
           <span className="label">{label(k)}</span>
-          <input className="field h-10" type={k === 'dateOfBirth' ? 'date' : k === 'email' ? 'email' : 'text'} value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
+          {k === 'gender' ? (
+            <select className="field h-10" value={d.gender} onChange={(e) => setD({ ...d, gender: e.target.value })}>
+              <option value="">Not recorded</option>{GENDERS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+            </select>
+          ) : <input className="field h-10" type={k === 'dateOfBirth' ? 'date' : k === 'email' ? 'email' : 'text'} value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} />}
         </label>
       ))}
       <div className="sm:col-span-2"><FormError error={f.error} /></div>
