@@ -479,9 +479,9 @@ function EnquiryDone({ r, onDone, seconds }: { r: { enquiryReference: string; fi
       </motion.h1>
       <p className="max-w-[720px] text-[21px] leading-relaxed text-fog-400">Your enquiry has been saved — our team will get in touch with you. When you are ready to join, come back to this screen, tap <strong className="text-fog-100">Already enquired?</strong> and enter your mobile number.</p>
       <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 }} className="glass ring-lime flex flex-col items-center gap-2.5 rounded-3xl px-14 py-7">
-        <Eyebrow>Your reference ID</Eyebrow>
+        <Eyebrow>Your reference ID · optional</Eyebrow>
         <div className="font-display text-[56px] font-extrabold leading-none tracking-wide text-accent md:text-[64px]">{r.enquiryReference}</div>
-        <div className="text-[15px] text-fog-500">Take a photo of this, or ask reception to note it down.</div>
+        <div className="text-[15px] text-fog-500">No need to remember it — your mobile number is enough to continue.</div>
       </motion.div>
       <BigButton onClick={onDone} className="min-w-[240px]">Done</BigButton>
       <div className="flex items-center gap-2.5 text-sm text-fog-600">

@@ -26,7 +26,7 @@ export default async function MemberDetail({ params }: { params: { id: string } 
       <PageHeader title={c.fullName} sub={<span className="flex flex-wrap items-center gap-2">{m.membershipReference}{m.enquiry && <> · from <Link className="underline" href={`/admin/enquiries/${m.enquiry.id}`}>{m.enquiry.enquiryReference}</Link></>} <Pill status={m.membershipStatus} label={MEMBERSHIP_STATUS_LABEL[m.membershipStatus]} /></span>} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-4">
-          {open && <VerifyPanel payment={{ id: open.id, status: open.status, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null }}
+          {open && <VerifyPanel payment={{ id: open.id, status: open.status, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null, method: open.paymentMethod }}
             name={c.fullName} reference={m.membershipReference} plan={snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'} start={formatDate(m.startDate)} expiry={formatDate(m.expiryDate)} enquiryRef={m.enquiry?.enquiryReference ?? null} membershipId={m.id} />}
           <Card title="Membership">
             <KV rows={[

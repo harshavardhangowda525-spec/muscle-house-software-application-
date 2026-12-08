@@ -375,4 +375,17 @@ describe('client add-ons: requirement enquiry, personal training, mobile-or-refe
     expect(m.customer).toMatchObject({ gender: 'FEMALE', emergencyContactRelation: 'Sister' });
     await expect(generateMembershipPdf(m.id)).resolves.toBeTruthy();
   });
+
+  it('card or cash at the front desk goes to the staff queue and never activates on its own', async () => {
+    const r = await createKioskRegistration({ details: details('Desk Payer'), planId: quarterlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null);
+    await expect(declarePayment(r.membershipId, null, 'CHEQUE')).rejects.toThrow();
+    const res = await declarePayment(r.membershipId, 'SHOULDBEIGNORED1', 'CARD');
+    expect(res).toMatchObject({ status: 'AWAITING_VERIFICATION', method: 'CARD' });
+    const m = await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId }, include: { payments: true } });
+    expect(m.membershipStatus).toBe('AWAITING_VERIFICATION');
+    expect(m.payments[0]).toMatchObject({ status: 'AWAITING_VERIFICATION', paymentMethod: 'CARD', transactionReference: null });
+    expect((await getPaymentScreen(r.membershipId)).paymentMethod).toBe('CARD');
+    await verifyPayment(m.payments[0].id, { method: 'CARD', confirmReceived: true }, adminId);
+    expect((await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId } })).membershipStatus).toBe('ACTIVE');
+  });
 });

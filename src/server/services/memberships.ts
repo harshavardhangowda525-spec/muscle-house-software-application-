@@ -174,14 +174,22 @@ export async function getPaymentScreen(membershipId: string) {
     instructions: pay.instructions,
     status: m.membershipStatus,
     paymentStatus: m.payments[0]?.status ?? 'NOT_INITIATED',
+    paymentMethod: m.payments[0]?.paymentMethod ?? 'UPI',
     qr,
   };
 }
 
 /** Customer says "I have paid". This NEVER activates the membership — staff must verify. */
-export async function declarePayment(membershipId: string, transactionReference?: string | null) {
+/**
+ * The customer picks how they will pay:
+ * - UPI: they say "I have paid" after scanning the QR.
+ * - CASH / CARD: they will pay at the front desk (cards need the desk's card machine; the kiosk takes no card details).
+ * Either way the payment goes to the staff queue and only staff can confirm it was received.
+ */
+export async function declarePayment(membershipId: string, transactionReference?: string | null, method: unknown = 'UPI') {
   const txn = z.string().trim().regex(/^[A-Za-z0-9]{6,35}$/, 'Transaction ID should be 6–35 letters or digits').optional().nullable()
     .parse(transactionReference ? transactionReference : null);
+  const how = z.enum(['UPI', 'CASH', 'CARD']).parse(method ?? 'UPI');
   return writeTx(async (tx) => {
     const m = await tx.membership.findUnique({ where: { id: membershipId }, include: { payments: { orderBy: { createdAt: 'desc' }, take: 1 } } });
     if (!m) throw notFound('Registration');
@@ -192,11 +200,11 @@ export async function declarePayment(membershipId: string, transactionReference?
     }
     await tx.payment.update({
       where: { id: p.id },
-      data: { status: 'AWAITING_VERIFICATION', submittedAt: p.submittedAt ?? new Date(), transactionReference: txn ?? p.transactionReference },
+      data: { status: 'AWAITING_VERIFICATION', paymentMethod: how, submittedAt: p.submittedAt ?? new Date(), transactionReference: how === 'UPI' ? (txn ?? p.transactionReference) : null },
     });
     await tx.membership.update({ where: { id: m.id }, data: { membershipStatus: 'AWAITING_VERIFICATION' } });
-    await audit({ action: 'PAYMENT_DECLARED', entityType: 'Payment', entityId: p.id, summary: `${m.membershipReference}${txn ? ' with transaction ID' : ''}` }, tx);
-    return { status: 'AWAITING_VERIFICATION' as const };
+    await audit({ action: 'PAYMENT_DECLARED', entityType: 'Payment', entityId: p.id, summary: how === 'UPI' ? `${m.membershipReference} by UPI${txn ? ' with transaction ID' : ''}` : `${m.membershipReference}: will pay by ${how.toLowerCase()} at the front desk` }, tx);
+    return { status: 'AWAITING_VERIFICATION' as const, method: how };
   });
 }
 

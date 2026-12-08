@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { api, ApiError } from '@/lib/api-client';
 import { BigButton, ErrorBanner, H1, Icon, Screen, Spinner, rise, stagger } from './ui';
 
@@ -9,14 +9,15 @@ export type LookupResult =
   | { kind: 'membership'; token: string; membershipReference: string; firstName: string; status: string };
 
 /**
- * "Already enquired?" — the customer enters their mobile number OR their reference ID
- * (the gym owner's design), using the on-screen keypad, and taps Find.
+ * "Already enquired?" — the customer just enters their mobile number and taps Find.
+ * The reference ID is optional: only needed if they prefer it, or share a number with someone else.
  */
 export function LookupScreen({ prefix, header, onFound }: { prefix: string; header: React.ReactNode; onFound: (r: LookupResult) => void }) {
   const [phone, setPhone] = useState('');
   const [refKind, setRefKind] = useState<'ENQ' | 'MEM'>('ENQ');
   const [ref, setRef] = useState('');
   const [focus, setFocus] = useState<'phone' | 'ref'>('phone');
+  const [showRef, setShowRef] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,8 +38,8 @@ export function LookupScreen({ prefix, header, onFound }: { prefix: string; head
   async function submit() {
     setError(null);
     const hasPhone = phone.length > 0;
-    const hasRef = ref.length > 0;
-    if (!hasPhone && !hasRef) { setError('Enter your mobile number or your reference ID.'); return; }
+    const hasRef = showRef && ref.length > 0;
+    if (!hasPhone && !hasRef) { setError('Enter the mobile number you gave us.'); setFocus('phone'); return; }
     if (hasPhone && phone.length !== 10) { setError('Enter your 10-digit mobile number.'); setFocus('phone'); return; }
     if (hasRef && !/^\d{4}-\d{4,6}$/.test(ref)) { setError('Enter the reference ID, for example 2026-0018.'); setFocus('ref'); return; }
     setBusy(true);
@@ -61,7 +62,7 @@ export function LookupScreen({ prefix, header, onFound }: { prefix: string; head
         <motion.div variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-6">
           <motion.div variants={rise} className="flex flex-col gap-2.5">
             <H1 className="md:!text-7xl">Already <span className="lime-text">enquired?</span></H1>
-            <p className="text-[19px] leading-relaxed text-fog-400">Enter the mobile number you gave us <strong className="text-fog-100">or</strong> your reference ID, then tap Find. We’ll take you straight to joining.</p>
+            <p className="text-[19px] leading-relaxed text-fog-400">Just enter the <strong className="text-fog-100">mobile number</strong> you gave us and tap Find — your enquiry comes right up and we’ll take you straight to joining.</p>
           </motion.div>
           {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
           <motion.div variants={rise} className="flex flex-col gap-2">
@@ -72,27 +73,37 @@ export function LookupScreen({ prefix, header, onFound }: { prefix: string; head
                 className="min-w-0 flex-1 bg-transparent px-[18px] text-[26px] tracking-[0.08em] outline-none placeholder:text-fog-700" autoComplete="off" />
             </div>
           </motion.div>
-          <motion.div variants={rise} className="flex items-center gap-4 text-sm font-bold tracking-[0.2em] text-fog-600" aria-hidden="true">
-            <span className="h-px flex-1 bg-white/10" />OR<span className="h-px flex-1 bg-white/10" />
-          </motion.div>
           <motion.div variants={rise} className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <label htmlFor="lk-ref" className="flex items-center gap-2 text-base font-semibold"><Icon name="hash" className="h-[18px] w-[18px] text-accent" /> Reference ID</label>
-              <div className="flex rounded-xl border border-white/10 p-1 text-sm" role="radiogroup" aria-label="Reference type">
-                {(['ENQ', 'MEM'] as const).map((k) => (
-                  <button key={k} type="button" role="radio" aria-checked={refKind === k} onClick={() => setRefKind(k)}
-                    className={`relative rounded-lg px-3 py-2 font-semibold ${refKind === k ? 'text-fog-100' : 'text-fog-500'}`}>
-                    {refKind === k && <motion.span layoutId="refkind" className="absolute inset-0 -z-[1] rounded-lg bg-white/10" />}
-                    {k === 'ENQ' ? 'Enquiry' : 'Registration'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className={box(focus === 'ref')} onClick={() => setFocus('ref')}>
-              <span className="flex items-center border-r border-white/10 px-[18px] text-[20px] text-fog-500">{prefix}-{refKind}-</span>
-              <input id="lk-ref" value={ref} inputMode="numeric" placeholder="2026-0018" onFocus={() => setFocus('ref')} onChange={(e) => setRef(fmtRef(e.target.value.replace(/\D/g, '').slice(0, 10)))}
-                className="min-w-0 flex-1 bg-transparent px-[18px] text-[26px] tracking-[0.08em] outline-none placeholder:text-fog-700" autoComplete="off" />
-            </div>
+            <button type="button" aria-expanded={showRef} aria-controls="lk-ref-panel"
+              onClick={() => { setShowRef((v) => { if (v) { setRef(''); setFocus('phone'); } else setFocus('ref'); return !v; }); setError(null); }}
+              className="flex w-fit items-center gap-2 rounded-full border border-white/10 px-4 py-2.5 text-[15px] font-semibold text-fog-300 transition-colors hover:border-white/25">
+              <Icon name={showRef ? 'x' : 'hash'} className="h-4 w-4 text-accent" /> {showRef ? 'Use mobile number only' : 'Have a reference ID?'} <span className="font-medium text-fog-600">(optional)</span>
+            </button>
+            <AnimatePresence initial={false}>
+              {showRef && (
+                <motion.div id="lk-ref-panel" key="ref" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3 }} className="overflow-hidden">
+                  <div className="flex flex-col gap-2 pt-2">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="lk-ref" className="flex items-center gap-2 text-base font-semibold">Reference ID <span className="font-medium text-fog-600">(optional)</span></label>
+                      <div className="flex rounded-xl border border-white/10 p-1 text-sm" role="radiogroup" aria-label="Reference type">
+                        {(['ENQ', 'MEM'] as const).map((k) => (
+                          <button key={k} type="button" role="radio" aria-checked={refKind === k} onClick={() => setRefKind(k)}
+                            className={`relative rounded-lg px-3 py-2 font-semibold ${refKind === k ? 'text-fog-100' : 'text-fog-500'}`}>
+                            {refKind === k && <motion.span layoutId="refkind" className="absolute inset-0 -z-[1] rounded-lg bg-white/10" />}
+                            {k === 'ENQ' ? 'Enquiry' : 'Registration'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className={box(focus === 'ref')} onClick={() => setFocus('ref')}>
+                      <span className="flex items-center border-r border-white/10 px-[18px] text-[20px] text-fog-500">{prefix}-{refKind}-</span>
+                      <input id="lk-ref" value={ref} inputMode="numeric" placeholder="2026-0018" onFocus={() => setFocus('ref')} onChange={(e) => setRef(fmtRef(e.target.value.replace(/\D/g, '').slice(0, 10)))}
+                        className="min-w-0 flex-1 bg-transparent px-[18px] text-[26px] tracking-[0.08em] outline-none placeholder:text-fog-700" autoComplete="off" />
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
           <motion.div variants={rise} className="flex flex-wrap items-center gap-5">
             <BigButton onClick={submit} disabled={busy} className="min-w-[220px]">{busy ? <Spinner /> : <><Icon name="search" className="h-6 w-6" stroke={2.6} /> Find</>}</BigButton>
