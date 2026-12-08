@@ -47,8 +47,8 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
   const { createAdminUser } = await import('../src/server/services/users');
 
   await saveSettings({
-    ...s0, demoMode: true, gymName: 'Demo Fitness Club', referencePrefix: 'GYM', address: '[Demo address — configure in Settings]',
-    contactPhone: '[Demo phone]', pdfFooterNote: 'DEMONSTRATION DATA', payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Demo Fitness Club' },
+    ...s0, demoMode: true, gymName: 'Muscle House', referencePrefix: 'GYM', address: '[Demo address — configure in Settings]',
+    contactPhone: '[Demo phone]', pdfFooterNote: 'DEMONSTRATION DATA', payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Muscle House' },
   });
 
   let adminId = (await prisma.adminUser.findFirst({ where: { role: 'OWNER' } }))?.id;
