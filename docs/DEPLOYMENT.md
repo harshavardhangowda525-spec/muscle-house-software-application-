@@ -133,7 +133,7 @@ Without a trusted certificate, browsers show warnings — do not train staff to 
    existing merchant QR.
 3. **Settings → Registration form fields** → enable only fields the gym genuinely needs.
 4. **Membership plans** → create the real plans and prices. For Muscle House, run
-   **`load-new-year-offer.bat`** (with the server running or stopped) to load the New Year Fitness Offer
+   **`load-new-year-offer.bat`** (Gym OS can be running) to load the New Year Fitness Offer
    and the Standard PT package, then check them in *Membership plans*.
 5. **Terms & conditions** → paste the official wording, preview, **Publish**. Until then the kiosk shows
    *"Official gym terms and conditions pending configuration."* and registration is locked.

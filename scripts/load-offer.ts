@@ -1,4 +1,4 @@
-import { loadDotEnv, migrateDeploy, fail, flag } from './_common';
+import { loadDotEnv, fail, flag } from './_common';
 import { OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
 
 /**
@@ -6,11 +6,11 @@ import { OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
  * package into the database. Safe to run more than once: a plan with the same name is
  * updated in place (existing registrations keep the price they were registered at).
  * Other plans are left alone; pass --deactivate-others to hide them from the kiosk.
+ * Works while Gym OS is running. The database must already be set up (setup.bat).
  */
 loadDotEnv();
 process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
 (async () => {
-  migrateDeploy();
   const { prisma } = await import('../src/server/db');
   const { getSettings, saveSettings } = await import('../src/server/settings');
   const { createPlan, updatePlan, setPlanActive, reorderPlans } = await import('../src/server/services/plans');
@@ -36,4 +36,7 @@ process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
   await saveSettings({ ...s, promo: s.promo.title ? s.promo : OFFER_SETTINGS.promo });
   console.log(`[Gym OS] Offer banner: "${(await getSettings()).promo.title}". Change it any time in Admin → Settings.`);
   await prisma.$disconnect();
-})().catch((e) => fail((e as Error).message));
+})().catch((e) => {
+  const msg = (e as Error).message;
+  fail(/no such (column|table)/i.test(msg) ? 'The database is not up to date. Run setup.bat first, then run this again.' : msg);
+});
