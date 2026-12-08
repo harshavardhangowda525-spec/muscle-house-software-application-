@@ -10,7 +10,7 @@ import {
 } from './types';
 import { Backdrop, BigButton, Confetti, ErrorBanner, Eyebrow, H1, Icon, Modal, Progress, Screen, Spinner } from './ui';
 import {
-  DetailsForm, PlanSummary, PlansScreen, RequirementForm, ReviewList, TermsBody, TermsPending, WelcomeScreen, guardianNeeded, useTermsScroll, validateDetails, validateRequirement, type FieldErrors,
+  DetailsForm, PlanSummary, PlansScreen, PriceListModal, RequirementForm, ReviewList, TermsBody, TermsPending, WelcomeScreen, guardianNeeded, useTermsScroll, validateDetails, validateRequirement, type FieldErrors,
 } from './screens';
 import { PaymentScreen } from './payment';
 import { LookupScreen, type LookupResult } from './lookup';
@@ -46,6 +46,7 @@ export default function KioskApp() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [priceList, setPriceList] = useState(false);
   const [termsReminder, setTermsReminder] = useState(false);
   const [idleLeft, setIdleLeft] = useState<number | null>(null);
   const lastActivity = useRef(Date.now());
@@ -68,7 +69,7 @@ export default function KioskApp() {
   /** Wipe everything the customer entered and go back to the welcome screen. */
   const reset = useCallback(() => {
     setS(fresh());
-    setErrors({}); setError(null); setBusy(false); setConfirmCancel(false); setIdleLeft(null); setTermsReminder(false);
+    setErrors({}); setError(null); setBusy(false); setConfirmCancel(false); setPriceList(false); setIdleLeft(null); setTermsReminder(false);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     window.scrollTo(0, 0);
     loadConfig(); // pick up price/terms/branding changes made by staff
@@ -122,10 +123,10 @@ export default function KioskApp() {
   const enquiryTerms = !!terms || cfg.enquiryRequiresTerms;
   const termsNeeded = isEnquiry ? enquiryTerms : s.flow === 'continue' ? !!s.continuation?.termsAcceptanceRequired : true;
   const steps = isEnquiry
-    ? ['Plans', 'Your requirement', ...(enquiryTerms ? ['Terms'] : [])]
+    ? ['Your requirement', ...(enquiryTerms ? ['Terms'] : [])]
     : ['Plan', 'Personal details', 'Check details', ...(termsNeeded ? ['Terms'] : []), 'Payment'];
   const stepIndex: Record<string, number> = isEnquiry
-    ? { plans: 1, requirement: 2, terms: 3 }
+    ? { requirement: 1, terms: 2 }
     : { plans: 1, details: 2, review: 3, terms: 4, payment: steps.length };
   const cancelLabel = isEnquiry ? 'Cancel enquiry' : 'Cancel registration';
 
@@ -250,7 +251,7 @@ export default function KioskApp() {
   let body: React.ReactNode;
   switch (s.screen) {
     case 'welcome':
-      body = <WelcomeScreen key="welcome" cfg={cfg} onJoin={() => go('plans', { flow: 'join' })} onEnquire={() => go('plans', { flow: 'enquiry' })} onReturning={() => go('lookup', { flow: 'continue' })} />;
+      body = <WelcomeScreen key="welcome" cfg={cfg} onJoin={() => go('plans', { flow: 'join' })} onEnquire={() => go('requirement', { flow: 'enquiry' })} onReturning={() => go('lookup', { flow: 'continue' })} />;
       break;
 
     case 'plans':
@@ -268,18 +269,34 @@ export default function KioskApp() {
     case 'requirement':
       body = (
         <Screen key="requirement">
-          {header({ back: () => go('plans'), cancelLabel })}
+          {header({ back: reset, cancelLabel })}
           {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
           <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitRequirement(); }} noValidate>
-            <div className="flex flex-col gap-1.5">
-              <H1>Tell us about your <span className="lime-text">requirement</span></H1>
-              <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex flex-col gap-1.5">
+                <H1>Tell us about your <span className="lime-text">requirement</span></H1>
+                <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
+              </div>
+              {cfg.plans.length > 0 && (
+                <motion.button type="button" onClick={() => setPriceList(true)} whileTap={{ scale: 0.96 }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+                  className="sheen ring-gold glass inline-flex h-16 flex-none items-center gap-3 rounded-2xl px-6 text-lg font-bold text-gold">
+                  <Icon name="doc" className="h-6 w-6" /> View price list
+                </motion.button>
+              )}
             </div>
             <RequirementForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} req={s.requirement} setReq={(r) => setS((p) => ({ ...p, requirement: r }))} errors={errors} />
             <div className="mt-auto flex justify-end">
               <BigButton type="submit" disabled={busy}>{busy ? <Spinner /> : <>Continue <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} /></>}</BigButton>
             </div>
           </form>
+          <AnimatePresence>
+            {priceList && (
+              <PriceListModal key="prices" cfg={cfg} selectedPlanId={s.requirement.planId} wantsPT={s.requirement.wantsPT === 'yes'} onClose={() => setPriceList(false)}
+                onPick={(p) => setS((prev) => ({ ...prev, requirement: isPT(p)
+                  ? { ...prev.requirement, wantsPT: prev.requirement.wantsPT === 'yes' ? '' : 'yes' }
+                  : { ...prev.requirement, planId: prev.requirement.planId === p.id ? '' : p.id } }))} />
+            )}
+          </AnimatePresence>
         </Screen>
       );
       break;

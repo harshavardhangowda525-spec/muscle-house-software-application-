@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { formatINR } from '@/lib/money';
 import { durationLabel, formatDate, todayISO, addDays, ageOn, isValidISODate } from '@/lib/dates';
@@ -560,7 +561,7 @@ export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate,
   );
 }
 
-// ------------------------------------------------------------------ Enquiry step 3: tell us about your requirement
+// ------------------------------------------------------------------ Enquiry step 1: tell us about your requirement
 export function RequirementForm({ cfg, details, setDetails, req, setReq, errors }: {
   cfg: KioskConfig; details: Details; setDetails: (d: Details) => void; req: Requirement; setReq: (r: Requirement) => void; errors: FieldErrors;
 }) {
@@ -570,7 +571,7 @@ export function RequirementForm({ cfg, details, setDetails, req, setReq, errors 
       <KField id="rq-name" label="Name" required value={details.fullName} onChange={(v) => setDetails({ ...details, fullName: v })} error={errors.fullName} autoComplete="name" />
       <KField id="rq-phone" label="Contact number" required value={details.phone} onChange={(v) => setDetails({ ...details, phone: digits11(v) })} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
       <KSelect id="rq-plan" label="Gym membership" value={req.planId} onChange={(v) => setReq({ ...req, planId: v })} placeholder="Not decided yet"
-        options={members.map((p) => ({ value: p.id, label: `${p.name} · ${formatINR(p.breakdown.payableAmountPaise)}` }))} />
+        options={members.map((p) => ({ value: p.id, label: p.name }))} />
       <KSelect id="rq-source" label="How did you hear about us?" value={req.leadSource} onChange={(v) => setReq({ ...req, leadSource: v })} placeholder="Choose one"
         options={cfg.leadSources.map((s) => ({ value: s, label: s }))} />
       <KField id="rq-date" label="Enquiry date" value={formatDate(todayISO())} readOnly />
@@ -587,6 +588,72 @@ export function RequirementForm({ cfg, details, setDetails, req, setReq, errors 
         <span className="self-end text-xs text-fog-600">{req.comments.length}/500</span>
       </FieldShell>
     </Panel>
+  );
+}
+
+// ------------------------------------------------------------------ Enquiry: price list pop-up (lowest price first)
+/** All active plans and packages in one column, cheapest at the top. Tapping one picks it on the form. */
+export function PriceListModal({ cfg, selectedPlanId, wantsPT, onPick, onClose }: {
+  cfg: KioskConfig; selectedPlanId: string; wantsPT: boolean; onPick: (p: PlanDTO) => void; onClose: () => void;
+}) {
+  const rows = [...cfg.plans].sort((a, b) => a.breakdown.payableAmountPaise - b.breakdown.payableAmountPaise || (isPT(a) ? 1 : 0) - (isPT(b) ? 1 : 0) || a.displayOrder - b.displayOrder);
+  // Rendered on <body>: the animated screen's transform would otherwise anchor this overlay to the page, not the viewport.
+  return createPortal(
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm">
+      <motion.div role="dialog" aria-modal="true" aria-labelledby="price-list-title" onClick={(e) => e.stopPropagation()}
+        initial={{ y: 60, opacity: 0, scale: 0.96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 40, opacity: 0, scale: 0.97 }} transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+        className="glass-strong relative flex max-h-[calc(100dvh-48px)] w-full max-w-[760px] flex-col overflow-hidden rounded-[32px]">
+        <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[480px] -translate-x-1/2 rounded-full bg-gold/15 blur-3xl" />
+        <div className="relative flex flex-none items-start justify-between gap-4 px-8 pb-3 pt-6">
+          <div className="flex flex-col gap-1">
+            {cfg.branding.promoTitle && <span className="gold-text font-display text-lg font-extrabold uppercase tracking-[0.12em]">{cfg.branding.promoTitle}</span>}
+            <h2 id="price-list-title" className="font-display text-[44px] font-extrabold uppercase leading-none">Price <span className="lime-text">list</span></h2>
+            <span className="text-[15px] text-fog-500">Lowest price first · {cfg.branding.membershipCardNote || 'Prices include all fees shown.'}</span>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close price list" className="flex h-14 w-14 flex-none items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-fog-300">
+            <Icon name="x" className="h-7 w-7" />
+          </button>
+        </div>
+        <motion.ol variants={stagger} initial="hidden" animate="show" className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-8 pb-3">
+          {rows.map((p, i) => {
+            const pt = isPT(p);
+            const on = pt ? wantsPT : selectedPlanId === p.id;
+            const b = p.breakdown;
+            return (
+              <motion.li key={p.id} variants={rise}>
+                <button type="button" onClick={() => onPick(p)} aria-pressed={on}
+                  className={`flex w-full items-center gap-5 rounded-[20px] px-5 py-3 text-left transition-colors ${on ? 'bg-accent/[0.12] ring-2 ring-accent' : p.isFeatured ? 'bg-gold/[0.07] ring-1 ring-gold/50' : 'bg-white/[0.04] ring-1 ring-white/[0.08]'}`}>
+                  <span className={`flex h-11 w-11 flex-none items-center justify-center rounded-full font-display text-xl font-extrabold ${on ? 'bg-accent text-ink-950' : 'bg-white/[0.06] text-fog-300'}`}>
+                    {on ? <Icon name="check" className="h-6 w-6" stroke={3} /> : i + 1}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-center gap-2.5">
+                      <span className="font-display text-[28px] font-extrabold uppercase leading-none">{p.name}</span>
+                      {pt && <span className="rounded-full bg-accent/15 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-accent">Personal training</span>}
+                      {p.badge && <span className="rounded-full bg-gold px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-gold-ink">{p.badge}</span>}
+                    </span>
+                    <span className="truncate text-[15px] text-fog-500">
+                      {pt ? [p.sessions ? `${p.sessions} sessions` : '', `${durationLabel(p.duration, p.durationUnit)} validity`, p.description].filter(Boolean).join(' · ') : `${durationLabel(p.duration, p.durationUnit)} full gym access`}
+                    </span>
+                  </span>
+                  <span className="flex flex-none flex-col items-end gap-0.5">
+                    {b.discountPaise > 0 && <span className="text-[15px] text-fog-600 line-through">{formatINR(b.basePricePaise)}</span>}
+                    <span data-price={b.payableAmountPaise} className={`font-display text-[34px] font-extrabold leading-none ${p.isFeatured ? 'gold-text' : 'text-fog-100'}`}>{formatINR(b.payableAmountPaise)}</span>
+                    {b.discountPaise > 0 && <span className="text-xs font-bold uppercase tracking-wider text-accent">Save {formatINR(b.discountPaise)}</span>}
+                  </span>
+                </button>
+              </motion.li>
+            );
+          })}
+        </motion.ol>
+        <div className="relative flex flex-none items-center justify-between gap-4 border-t border-white/[0.06] px-8 py-4">
+          <span className="text-[15px] text-fog-500">Tap a plan to add it to your enquiry.</span>
+          <BigButton onClick={onClose} className="min-w-[180px]">Done</BigButton>
+        </div>
+      </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
 
