@@ -94,16 +94,28 @@ await step('Session isolation: previous customer data is cleared', async () => {
   await expectVisible(k.getByRole('button', { name: /Join the gym/i }), 'welcome');
 });
 
-await step('Enquiry: plans → requirement form → terms → reference shown (optional)', async () => {
+await step('Enquiry: requirement form (no prices) → price list pop-up → terms → reference shown (optional)', async () => {
   enquiryPhone = phone();
   await k.getByRole('button', { name: /Enquiry/i }).click();
-  await selectPlan(k, 3);
-  await k.getByRole('button', { name: /I’m interested/ }).click();
-  await cont(k).click();
+  await expectVisible(k.getByText(/Tell us about your/i), 'requirement form first');
+  await k.getByRole('button', { name: /Join the gym/i }).waitFor({ state: 'detached' });
+  if ((await k.locator('body').innerText()).includes('₹')) throw new Error('Prices shown on the enquiry form');
+  await k.getByRole('button', { name: /View price list/ }).click();
+  const dialog = k.getByRole('dialog', { name: /Price list/i });
+  await expectVisible(dialog, 'price list');
+  const prices = (await dialog.locator('[data-price]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-price')))));
+  if (prices.length < 2) throw new Error('Price list is empty');
+  if (prices.some((v, i) => i && v < prices[i - 1])) throw new Error('Price list not lowest-first: ' + prices.join(', '));
+  await k.screenshot({ path: path.join(SHOTS, '07a-price-list.png') });
+  await dialog.getByRole('button', { name: /12 Months/ }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const chosen = await k.locator('#rq-plan option:checked').textContent();
+  if (chosen !== '12 Months') throw new Error('Plan not picked from price list: ' + chosen);
   await k.locator('#rq-name').fill('Enquiry Person');
   await k.locator('#rq-phone').fill(enquiryPhone);
   await k.locator('#rq-source').selectOption('Instagram');
   await k.locator('#rq-gender').getByRole('radio', { name: 'Female', exact: true }).click();
+  await k.locator('#rq-pt').getByRole('radio', { name: 'Yes', exact: true }).click();
   await k.locator('#rq-comments').fill('Prefers morning slots');
   await k.screenshot({ path: path.join(SHOTS, '07-requirement.png') });
   await cont(k).click();

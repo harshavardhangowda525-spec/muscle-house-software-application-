@@ -19,7 +19,8 @@ in a data folder you control.
   step, versioned terms acceptance (never pre-ticked; PT package terms shown first), payment by
   **UPI QR** (generated amount-specific QR or the gym's merchant QR) or **card / cash at the front
   desk**, "Pay later", an enquiry *requirement* form (membership, lead source, gender, PT interest,
-  comments) with an optional reference number, *Already enquired?* lookup by **mobile number** (reference
+  comments; no prices on the form — a *View price list* pop-up lists every plan, lowest price first)
+  with an optional reference number, *Already enquired?* lookup by **mobile number** (reference
   ID optional, rate limited), inactivity warning and automatic data wipe between customers.
 - **Admin**: overview analytics from real data, enquiries (search, filters, sorting, pagination,
   notes, status, archive, staff conversion), members (status, expiry, corrections, cancellation
