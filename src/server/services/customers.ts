@@ -14,6 +14,8 @@ function toRow(d: CustomerDetails) {
     address: d.address ?? null,
     emergencyContactName: d.emergencyContactName ?? null,
     emergencyContactPhone: d.emergencyContactPhone ? displayPhone(d.emergencyContactPhone) : null,
+    emergencyContactRelation: d.emergencyContactRelation ?? null,
+    gender: d.gender ?? null,
   };
 }
 

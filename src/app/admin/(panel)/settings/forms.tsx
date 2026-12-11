@@ -53,6 +53,9 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
           <F label="Gym address" wide><input className="field h-11" value={s.address} onChange={(e) => set('address', e.target.value)} maxLength={300} /></F>
           <F label="Membership card note (under the plan heading)"><input className="field h-11" value={s.membershipCardNote} onChange={(e) => set('membershipCardNote', e.target.value)} maxLength={160} /></F>
           <F label="PDF footer note (e.g. GSTIN, registered name)"><input className="field h-11" value={s.pdfFooterNote} onChange={(e) => set('pdfFooterNote', e.target.value)} maxLength={300} /></F>
+          <F label="Offer title (shown on the welcome and plans screens)" hint="e.g. New Year Fitness Offer. Leave blank when no offer is running."><input className="field h-11" value={s.offerTitle} onChange={(e) => set('offerTitle', e.target.value)} maxLength={60} /></F>
+          <F label="WhatsApp number for references" hint="With country code, e.g. 919845012345. Customers can scan a QR to save their reference in a chat with this number."><input className="field h-11" value={s.whatsappNumber} onChange={(e) => set('whatsappNumber', e.target.value)} maxLength={20} /></F>
+          <F label="Scrolling offer banner" wide hint="Separate items with •  e.g. New Year Fitness Offer • Save up to ₹3,000 • Free gym bag on 12 months. Leave blank to hide."><input className="field h-11" value={s.offerBanner} onChange={(e) => set('offerBanner', e.target.value)} maxLength={300} /></F>
         </div>
         <div className="flex flex-wrap items-center gap-4 border-t border-ink-750 pt-4">
           {s.logoFile
@@ -118,11 +121,11 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
 
       <Section title="Kiosk behaviour">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <F label="Reset after inactivity (seconds)"><input type="number" min={30} max={900} className="field h-11" value={s.kiosk.inactivitySeconds} onChange={(e) => set('kiosk', { ...s.kiosk, inactivitySeconds: Number(e.target.value) })} /></F>
+          <F label="Reset after inactivity (seconds, including the warning)"><input type="number" min={30} max={900} className="field h-11" value={s.kiosk.inactivitySeconds} onChange={(e) => set('kiosk', { ...s.kiosk, inactivitySeconds: Number(e.target.value) })} /></F>
           <F label="Warning shown for (seconds)"><input type="number" min={5} max={60} className="field h-11" value={s.kiosk.warningSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, warningSeconds: Number(e.target.value) })} /></F>
           <F label="Return to welcome after finishing (seconds)"><input type="number" min={10} max={300} className="field h-11" value={s.kiosk.completionResetSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, completionResetSeconds: Number(e.target.value) })} /></F>
         </div>
-        <Toggle label="Pause kiosk enquiries until official terms are published (once terms are published, every enquiry and registration must accept them)" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { requireTermsAcceptance: v })} />
+        <p className="text-xs text-fog-500">The “Still there?” warning appears after {Math.max(0, s.kiosk.inactivitySeconds - s.kiosk.warningSeconds)} seconds without a touch, then counts down {s.kiosk.warningSeconds} seconds. Enquiries never ask for terms; only joining the gym does.</p>
       </Section>
 
       <Section title="Minors" sub="Only enable if the gym accepts members under the age below. Date of birth must be shown on the form for age checks to work.">

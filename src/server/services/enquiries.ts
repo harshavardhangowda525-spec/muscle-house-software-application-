@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import QRCode from 'qrcode';
 import type { Prisma } from '@prisma/client';
 import { prisma, writeTx } from '../db';
 import { audit } from '../audit';
@@ -8,37 +9,46 @@ import { nextReference, REFERENCE_PATTERN } from '../references';
 import { rateLimit } from '../rateLimit';
 import { issueKioskToken } from '../tokens';
 import { createCustomer, updateCustomerDetails } from './customers';
-import { getActiveTerms, getUsableTerms, needsTermsAcceptance, recordAcceptance } from './terms';
+import { needsTermsAcceptance } from './terms';
 import { customerDetailsSchema, stripDisabled } from '@/lib/customer-schema';
 import { normalizePhone, isValidMobile } from '@/lib/phone';
 import { toPlanDTO, snapshotOf, parseSnapshot } from '@/lib/plan';
+import { LEAD_SOURCES } from '@/lib/settings-schema';
 
 export const ENQUIRY_STATUSES = ['NEW', 'INTERESTED', 'FOLLOW_UP', 'READY', 'CONVERTED', 'CLOSED'] as const;
 export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
 
 const submissionKey = z.string().regex(/^[A-Za-z0-9-]{16,64}$/);
 
+/** The kiosk enquiry form (client sketch): no terms and conditions on enquiries. */
+export const kioskEnquirySchema = z.object({
+  fullName: z.string().trim().min(2, 'Enter your name').max(80, 'Name is too long').regex(/^[\p{L}\p{M} .'-]+$/u, 'Use letters only'),
+  phone: z.string().trim().refine(isValidMobile, 'Enter a valid 10-digit mobile number').transform(normalizePhone),
+  planId: z.string().min(1).nullable().optional(),
+  leadSource: z.enum(LEAD_SOURCES).nullable().optional(),
+  gender: z.enum(['MALE', 'FEMALE'], { errorMap: () => ({ message: 'Please choose a gender' }) }),
+  wantsPersonalTraining: z.boolean({ required_error: 'Please choose yes or no', invalid_type_error: 'Please choose yes or no' }),
+  comments: z.string().trim().max(500).optional().transform((v) => (v ? v : undefined)),
+  submissionKey,
+});
+
+/** Optional: a QR the customer scans with their own phone to save the reference in a WhatsApp chat with the gym. */
+async function whatsappQr(reference: string, firstName: string): Promise<string | null> {
+  const s = await getSettings();
+  const num = (s.whatsappNumber || '').replace(/[^\d]/g, '');
+  if (!num) return null;
+  const text = `Hi ${s.gymName}, this is ${firstName}. My reference is ${reference}.`;
+  return QRCode.toDataURL(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, { margin: 1, width: 360 });
+}
+
 export async function createKioskEnquiry(input: unknown) {
+  const v = kioskEnquirySchema.parse(input);
   const settings = await getSettings();
-  const schema = z.object({
-    details: customerDetailsSchema(settings.formFields),
-    planId: z.string().min(1).nullable().optional(),
-    acceptTerms: z.boolean().default(false),
-    termsVersionId: z.string().nullable().optional(),
-    submissionKey,
-  });
-  const v = schema.parse(input);
-  const details = stripDisabled(v.details, settings.formFields);
 
   const existing = await prisma.enquiry.findUnique({ where: { submissionKey: v.submissionKey }, include: { customer: true } });
-  if (existing) return { enquiryReference: existing.enquiryReference, firstName: existing.customer.fullName.split(' ')[0], enquiryId: existing.id, duplicateSubmission: true };
-
-  const terms = await getActiveTerms();
-  // Whenever terms are published, an enquiry can only be saved after the customer accepts them.
-  if (terms && !v.acceptTerms) throw new AppError('Please read and accept the gym terms and conditions to continue.', 422, 'TERMS_REQUIRED');
-  if (terms && v.termsVersionId !== terms.id) throw new AppError('The gym terms were updated while you were reading. Please review the latest version.', 409, 'TERMS_CHANGED');
-  if (!terms && settings.enquiry.requireTermsAcceptance) {
-    throw new AppError('Enquiries are paused until the gym publishes its terms. Please ask at reception.', 409, 'TERMS_NOT_CONFIGURED');
+  if (existing) {
+    const first = existing.customer.fullName.split(' ')[0];
+    return { enquiryReference: existing.enquiryReference, firstName: first, enquiryId: existing.id, duplicateSubmission: true, whatsappQr: await whatsappQr(existing.enquiryReference, first) };
   }
 
   const result = await writeTx(async (tx) => {
@@ -50,55 +60,73 @@ export async function createKioskEnquiry(input: unknown) {
       planId = plan.id;
       snapshot = JSON.stringify(snapshotOf(toPlanDTO(plan)));
     }
-    const customer = await createCustomer(tx, details);
+    const customer = await createCustomer(tx, { fullName: v.fullName, phone: v.phone, gender: v.gender });
     const ref = await nextReference(tx, 'ENQ', settings.referencePrefix);
     const enquiry = await tx.enquiry.create({
-      data: { enquiryReference: ref, customerId: customer.id, interestedPlanId: planId, interestedPlanSnapshot: snapshot, status: 'NEW', source: 'KIOSK', submissionKey: v.submissionKey },
+      data: {
+        enquiryReference: ref, customerId: customer.id, interestedPlanId: planId, interestedPlanSnapshot: snapshot, status: 'NEW', source: 'KIOSK',
+        leadSource: v.leadSource ?? null, wantsPersonalTraining: v.wantsPersonalTraining, comments: v.comments ?? null, submissionKey: v.submissionKey,
+      },
     });
-    if (terms && v.termsVersionId) {
-      await recordAcceptance(tx, { customerId: customer.id, termsVersionId: v.termsVersionId, context: 'ENQUIRY', enquiryId: enquiry.id });
-    }
     await audit({ action: 'ENQUIRY_CREATED', entityType: 'Enquiry', entityId: enquiry.id, summary: `${ref} via kiosk` }, tx);
     return { enquiryReference: ref, firstName: customer.fullName.split(' ')[0], enquiryId: enquiry.id, duplicateSubmission: false };
   });
-  return result;
+  return { ...result, whatsappQr: await whatsappQr(result.enquiryReference, result.firstName) };
 }
 
 /**
- * Returning-customer verification: BOTH the mobile number and the reference
- * must match. Failures are indistinguishable and rate limited per device and per number.
+ * Returning customer: mobile number OR reference. Failures are indistinguishable and
+ * rate limited per device and per number/reference. Only what the customer enquired
+ * about (plan, PT interest) and their name/number/gender are returned — enquiries do
+ * not collect anything more sensitive.
  */
 export async function lookupForContinuation(input: unknown, ip: string) {
-  const v = z.object({ phone: z.string().max(20), reference: z.string().max(40) }).parse(input);
-  const deviceLimit = rateLimit(`lookup-ip:${ip}`, 8, 15 * 60 * 1000);
-  const phone = normalizePhone(v.phone);
-  const phoneLimit = rateLimit(`lookup-phone:${phone}`, 5, 60 * 60 * 1000);
-  if (!deviceLimit.ok || !phoneLimit.ok) {
-    throw new AppError('Too many attempts. For your security, please ask reception to help you continue.', 429, 'RATE_LIMITED');
+  const v = z.object({ phone: z.string().max(20).optional(), reference: z.string().max(40).optional() }).parse(input);
+  const phone = v.phone ? normalizePhone(v.phone) : '';
+  const reference = (v.reference ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  const deviceLimit = rateLimit(`lookup-ip:${ip}`, 10, 15 * 60 * 1000);
+  const keyLimit = rateLimit(`lookup-key:${phone || reference}`, 6, 60 * 60 * 1000);
+  if (!deviceLimit.ok || !keyLimit.ok) {
+    throw new AppError('Too many attempts. Please ask reception to help you continue.', 429, 'RATE_LIMITED');
   }
-  const generic = new AppError('We could not find a match. Check your mobile number and reference, or ask reception for help.', 404, 'NO_MATCH');
-  const reference = v.reference.trim().toUpperCase().replace(/\s+/g, '');
-  if (!isValidMobile(phone) || !REFERENCE_PATTERN.test(reference)) throw generic;
+  const generic = new AppError('We could not find you. Check the number, or ask reception for help.', 404, 'NO_MATCH');
 
-  if (reference.includes('-ENQ-')) {
-    const enquiry = await prisma.enquiry.findUnique({ where: { enquiryReference: reference }, include: { customer: true } });
-    if (!enquiry || enquiry.archivedAt || enquiry.customer.normalizedPhone !== phone || enquiry.customer.archivedAt) throw generic;
-    if (enquiry.status === 'CLOSED') throw new AppError('This enquiry has been closed. Please ask reception to help you.', 409, 'ENQUIRY_CLOSED');
-    // An enquiry that already has an open registration continues to that registration's payment.
-    const open = await prisma.membership.findFirst({
-      where: { enquiryId: enquiry.id, membershipStatus: { in: ['PENDING_PAYMENT', 'AWAITING_VERIFICATION'] } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (open) return membershipContinuation(open.id);
-    if (enquiry.status === 'CONVERTED') throw new AppError('This enquiry is already a membership. Please ask reception if you need help.', 409, 'ALREADY_CONVERTED');
-    return enquiryContinuation(enquiry.id);
+  if (reference) {
+    if (!REFERENCE_PATTERN.test(reference)) throw generic;
+    if (reference.includes('-ENQ-')) {
+      const e = await prisma.enquiry.findUnique({ where: { enquiryReference: reference }, include: { customer: true } });
+      if (!e || e.archivedAt || e.customer.archivedAt || (phone && e.customer.normalizedPhone !== phone)) throw generic;
+      return continueFromEnquiry(e.id);
+    }
+    const m = await prisma.membership.findUnique({ where: { membershipReference: reference }, include: { customer: true } });
+    if (!m || (phone && m.customer.normalizedPhone !== phone)) throw generic;
+    if (!['PENDING_PAYMENT', 'AWAITING_VERIFICATION'].includes(m.membershipStatus)) {
+      throw new AppError('This registration needs no further action at the kiosk. Please ask reception if you need help.', 409, 'NOTHING_TO_CONTINUE');
+    }
+    return membershipContinuation(m.id);
   }
-  const m = await prisma.membership.findUnique({ where: { membershipReference: reference }, include: { customer: true } });
-  if (!m || m.customer.normalizedPhone !== phone) throw generic;
-  if (!['PENDING_PAYMENT', 'AWAITING_VERIFICATION'].includes(m.membershipStatus)) {
-    throw new AppError('This registration needs no further action at the kiosk. Please ask reception if you need help.', 409, 'NOTHING_TO_CONTINUE');
-  }
-  return membershipContinuation(m.id);
+
+  if (!isValidMobile(phone)) throw new AppError('Enter your 10-digit mobile number.', 422, 'VALIDATION');
+  const pending = await prisma.membership.findFirst({
+    where: { membershipStatus: 'PENDING_PAYMENT', customer: { normalizedPhone: phone, archivedAt: null } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (pending) return membershipContinuation(pending.id);
+  const enquiry = await prisma.enquiry.findFirst({
+    where: { archivedAt: null, status: { notIn: ['CLOSED', 'CONVERTED'] }, customer: { normalizedPhone: phone, archivedAt: null } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!enquiry) throw generic;
+  return continueFromEnquiry(enquiry.id);
+}
+
+async function continueFromEnquiry(enquiryId: string) {
+  const e = await prisma.enquiry.findUniqueOrThrow({ where: { id: enquiryId }, include: { customer: true } });
+  if (e.status === 'CLOSED') throw new AppError('This enquiry has been closed. Please ask reception to help you.', 409, 'ENQUIRY_CLOSED');
+  const open = await prisma.membership.findFirst({ where: { enquiryId: e.id, membershipStatus: { in: ['PENDING_PAYMENT', 'AWAITING_VERIFICATION'] } }, orderBy: { createdAt: 'desc' } });
+  if (open) return membershipContinuation(open.id);
+  if (e.status === 'CONVERTED') throw new AppError('This enquiry is already a membership. Please ask reception if you need help.', 409, 'ALREADY_CONVERTED');
+  return enquiryContinuation(e.id);
 }
 
 async function enquiryContinuation(enquiryId: string) {
@@ -111,15 +139,14 @@ async function enquiryContinuation(enquiryId: string) {
     token: issueKioskToken('enquiry', e.id),
     enquiryReference: e.enquiryReference,
     firstName: e.customer.fullName.split(' ')[0],
-    // Only what is needed to continue; shown to the verified customer for confirmation.
+    enquiredOn: e.createdAt.toISOString(),
+    wantsPersonalTraining: e.wantsPersonalTraining,
+    comments: e.comments,
+    // Only what was collected at enquiry; nothing more sensitive is stored there.
     details: {
       fullName: e.customer.fullName,
       phone: e.customer.normalizedPhone,
-      email: e.customer.email ?? '',
-      dateOfBirth: e.customer.dateOfBirth ?? '',
-      address: e.customer.address ?? '',
-      emergencyContactName: e.customer.emergencyContactName ?? '',
-      emergencyContactPhone: (e.customer.emergencyContactPhone ?? '').replace(/\D/g, ''),
+      gender: e.customer.gender ?? '',
     },
     interestedPlanId: current?.id ?? null,
     previousPrice: snap ? { planName: snap.name, payablePaise: snap.breakdown.payableAmountPaise } : null,
@@ -152,6 +179,7 @@ export async function updateDetailsFromKiosk(enquiryId: string, rawDetails: unkn
     await audit({ action: 'CUSTOMER_UPDATED_AT_KIOSK', entityType: 'Customer', entityId: e.customerId, summary: `Details confirmed while continuing ${e.enquiryReference}` }, tx);
   });
 }
+
 
 // ---------------- Admin ----------------
 

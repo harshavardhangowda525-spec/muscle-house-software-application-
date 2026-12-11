@@ -9,13 +9,13 @@ import { FormError, useApiForm } from '@/components/admin/client';
 type Row = PlanDTO & { membershipCount: number; enquiryCount: number };
 interface Form {
   name: string; description: string; duration: string; durationUnit: string; originalPrice: string; finalPrice: string; registrationFee: string; taxPercent: string;
-  benefits: string[]; facilities: string[]; services: string[]; isActive: boolean; isFeatured: boolean;
+  benefits: string[]; facilities: string[]; services: string[]; isActive: boolean; isFeatured: boolean; category: 'MEMBERSHIP' | 'PERSONAL_TRAINING';
 }
-const blank: Form = { name: '', description: '', duration: '1', durationUnit: 'MONTHS', originalPrice: '', finalPrice: '', registrationFee: '0', taxPercent: '0', benefits: [], facilities: [], services: [], isActive: true, isFeatured: false };
+const blank: Form = { name: '', description: '', duration: '1', durationUnit: 'MONTHS', originalPrice: '', finalPrice: '', registrationFee: '0', taxPercent: '0', benefits: [], facilities: [], services: [], isActive: true, isFeatured: false, category: 'MEMBERSHIP' };
 const toForm = (p: Row): Form => ({
   name: p.name, description: p.description, duration: String(p.duration), durationUnit: p.durationUnit, originalPrice: paiseToRupeeString(p.originalPricePaise).replace(/\.00$/, ''),
   finalPrice: paiseToRupeeString(p.finalPricePaise).replace(/\.00$/, ''), registrationFee: paiseToRupeeString(p.registrationFeePaise).replace(/\.00$/, ''),
-  taxPercent: String(p.taxBasisPoints / 100), benefits: p.benefits, facilities: p.facilities, services: p.services, isActive: p.isActive, isFeatured: p.isFeatured,
+  taxPercent: String(p.taxBasisPoints / 100), benefits: p.benefits, facilities: p.facilities, services: p.services, isActive: p.isActive, isFeatured: p.isFeatured, category: p.category,
 });
 
 function safePaise(v: string) { try { return rupeesToPaise(v || '0'); } catch { return 0; } }
@@ -55,7 +55,7 @@ export function PlansEditor({ plans }: { plans: Row[] }) {
             )}
             <button type="button" onClick={() => pick(p.id)} className="flex min-w-0 flex-1 flex-col gap-1 text-left">
               <span className="font-semibold">{p.name}</span>
-              <span className="text-[13px] text-fog-500">{durationLabel(p.duration, p.durationUnit)}{p.isFeatured ? ' · Featured' : ''} · {p.membershipCount} registrations</span>
+              <span className="text-[13px] text-fog-500">{p.category === 'PERSONAL_TRAINING' ? 'Personal training · ' : ''}{durationLabel(p.duration, p.durationUnit)}{p.isFeatured ? ' · Featured' : ''} · {p.membershipCount} registrations</span>
             </button>
             <span className="font-bold">{formatINR(p.breakdown.payableAmountPaise)}</span>
             <span className={`inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold ${p.isActive ? 'bg-[#24300F] text-accent' : 'bg-ink-750 text-fog-500'}`}>{p.isActive ? 'Active' : 'Inactive'}</span>
@@ -75,6 +75,7 @@ export function PlansEditor({ plans }: { plans: Row[] }) {
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
             <F label="Plan name"><input className="field h-11" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={60} /></F>
+            <F label="Type"><select className="field h-11" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as Form['category'] })}><option value="MEMBERSHIP">Gym membership</option><option value="PERSONAL_TRAINING">Personal training (add-on)</option></select></F>
             <F label="Duration"><input className="field h-11" type="number" min={1} max={120} value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} required /></F>
             <F label="Duration unit"><select className="field h-11" value={form.durationUnit} onChange={(e) => setForm({ ...form, durationUnit: e.target.value })}><option value="DAYS">Days</option><option value="WEEKS">Weeks</option><option value="MONTHS">Months</option><option value="YEARS">Years</option></select></F>
             <F label="Original price (₹)"><input className="field h-11" inputMode="decimal" value={form.originalPrice} onChange={(e) => setForm({ ...form, originalPrice: e.target.value })} placeholder="Same as final if no discount" /></F>

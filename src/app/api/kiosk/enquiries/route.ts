@@ -9,7 +9,7 @@ export const POST = kioskRoute(async (req) => {
   if (!rl.ok) return fail('Too many submissions from this device. Please ask reception.', 429);
   const res = await createKioskEnquiry(await readJson(req));
   if (!res.duplicateSubmission) generateInBackground('enquiry', res.enquiryId);
-  return ok({ enquiryReference: res.enquiryReference, firstName: res.firstName });
+  return ok({ enquiryReference: res.enquiryReference, firstName: res.firstName, whatsappQr: res.whatsappQr });
 });
 
 export const dynamic = 'force-dynamic';

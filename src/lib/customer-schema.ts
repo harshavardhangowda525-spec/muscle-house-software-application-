@@ -20,6 +20,8 @@ export function customerDetailsSchema(fields: AppSettings['formFields']) {
     emergencyContactPhone: optionalText(20).refine((v) => !v || isValidMobile(v), 'Enter a valid 10-digit mobile number')
       .transform((v) => (v ? normalizePhone(v) : undefined))
       .refine((v) => !req('emergencyContactPhone') || !!v, 'Emergency contact number is required'),
+    emergencyContactRelation: optionalText(40).refine((v) => !req('emergencyContactRelation') || !!v, 'Relationship is required'),
+    gender: z.enum(['MALE', 'FEMALE']).optional().refine((v) => !req('gender') || !!v, 'Please choose a gender'),
   });
 }
 
@@ -35,5 +37,7 @@ export function stripDisabled(d: CustomerDetails, fields: AppSettings['formField
     address: fields.address.enabled ? d.address : undefined,
     emergencyContactName: fields.emergencyContactName.enabled ? d.emergencyContactName : undefined,
     emergencyContactPhone: fields.emergencyContactPhone.enabled ? d.emergencyContactPhone : undefined,
+    emergencyContactRelation: fields.emergencyContactRelation.enabled ? d.emergencyContactRelation : undefined,
+    gender: fields.gender.enabled ? d.gender : undefined,
   };
 }

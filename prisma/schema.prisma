@@ -22,6 +22,8 @@ model Customer {
   address               String?
   emergencyContactName  String?
   emergencyContactPhone String?
+  emergencyContactRelation String?
+  gender                String? // MALE | FEMALE
   extraFields           String? // JSON for future owner-approved fields
   possibleDuplicate     Boolean   @default(false)
   duplicateResolvedAt   DateTime?
@@ -50,6 +52,7 @@ model MembershipPlan {
   finalPricePaise     Int
   registrationFeePaise Int     @default(0)
   taxBasisPoints      Int      @default(0) // 1800 = 18%
+  category            String   @default("MEMBERSHIP") // MEMBERSHIP | PERSONAL_TRAINING
   facilities          String   @default("[]") // JSON string[]
   services            String   @default("[]")
   benefits            String   @default("[]")
@@ -73,6 +76,9 @@ model Enquiry {
   interestedPlanSnapshot String? // JSON snapshot of plan + price at enquiry time
   status                 String    @default("NEW") // NEW | INTERESTED | FOLLOW_UP | READY | CONVERTED | CLOSED
   source                 String    @default("KIOSK") // KIOSK | STAFF
+  leadSource             String?
+  wantsPersonalTraining  Boolean?
+  comments               String?
   submissionKey          String?   @unique
   archivedAt             DateTime?
   createdAt              DateTime  @default(now())
@@ -102,6 +108,8 @@ model Membership {
   discountPaise        Int
   registrationFeePaise Int
   taxPaise             Int
+  addOnSnapshot        String? // JSON snapshot of an optional personal-training add-on
+  addOnPaise           Int       @default(0)
   payableAmountPaise   Int
   startDate            String
   expiryDate           String

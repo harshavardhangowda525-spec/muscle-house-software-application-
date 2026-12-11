@@ -52,6 +52,7 @@ interface CreateArgs {
   customerId: string;
   enquiryId: string | null;
   planId: string;
+  addOnPlanId?: string | null;
   startDate: string;
   submissionKey?: string;
   guardian?: { name: string; phone: string } | null;
@@ -61,7 +62,16 @@ async function createMembershipRecord(a: CreateArgs) {
   const plan = await a.tx.membershipPlan.findFirst({ where: { id: a.planId, isActive: true } });
   if (!plan) throw new AppError('That membership plan is no longer available. Please choose another.', 409, 'PLAN_UNAVAILABLE');
   const dto = toPlanDTO(plan);
+  if (dto.category !== 'MEMBERSHIP') throw new AppError('Please choose a gym membership plan.', 422, 'VALIDATION');
   const snap = snapshotOf(dto);
+  // Optional personal-training add-on, priced and snapshotted alongside the membership.
+  let addOn: ReturnType<typeof snapshotOf> | null = null;
+  if (a.addOnPlanId) {
+    const pt = await a.tx.membershipPlan.findFirst({ where: { id: a.addOnPlanId, isActive: true, category: 'PERSONAL_TRAINING' } });
+    if (!pt) throw new AppError('That personal training package is no longer available.', 409, 'PLAN_UNAVAILABLE');
+    addOn = snapshotOf(toPlanDTO(pt));
+  }
+  const addOnPaise = addOn ? addOn.breakdown.payableAmountPaise : 0;
   const ref = await nextReference(a.tx, 'MEM', a.settings.referencePrefix);
   const m = await a.tx.membership.create({
     data: {
@@ -74,7 +84,9 @@ async function createMembershipRecord(a: CreateArgs) {
       discountPaise: dto.breakdown.discountPaise,
       registrationFeePaise: dto.breakdown.registrationFeePaise,
       taxPaise: dto.breakdown.taxPaise,
-      payableAmountPaise: dto.breakdown.payableAmountPaise,
+      addOnSnapshot: addOn ? JSON.stringify(addOn) : null,
+      addOnPaise,
+      payableAmountPaise: dto.breakdown.payableAmountPaise + addOnPaise,
       startDate: a.startDate,
       expiryDate: computeExpiry(a.startDate, dto.duration, dto.durationUnit),
       membershipStatus: 'PENDING_PAYMENT',
@@ -98,6 +110,7 @@ export async function createKioskRegistration(input: unknown, continuingEnquiryI
   const v = z.object({
     details: customerDetailsSchema(settings.formFields),
     planId: z.string().min(1),
+    addOnPlanId: z.string().min(1).nullable().optional(),
     startDate: z.string().optional(),
     acceptTerms: z.boolean().default(false),
     termsVersionId: z.string().nullable().optional(),
@@ -134,7 +147,7 @@ export async function createKioskRegistration(input: unknown, continuingEnquiryI
       if (!v.acceptTerms || v.termsVersionId !== terms.id) throw new AppError('Please read and accept the current gym terms to continue.', 422, 'TERMS_REQUIRED');
     }
     const created = await createMembershipRecord({
-      tx, settings, customerId, enquiryId, planId: v.planId, startDate: start, submissionKey: v.submissionKey,
+      tx, settings, customerId, enquiryId, planId: v.planId, addOnPlanId: v.addOnPlanId ?? null, startDate: start, submissionKey: v.submissionKey,
       guardian: guardianRequired && v.guardian ? { name: v.guardian.name, phone: v.guardian.phone } : null,
     });
     if (v.acceptTerms && v.termsVersionId) {
@@ -167,6 +180,7 @@ export async function getPaymentScreen(membershipId: string) {
     membershipReference: m.membershipReference,
     firstName: m.customer.fullName.split(' ')[0],
     planName: snap?.name ?? 'Membership',
+    addOnName: parseSnapshot(m.addOnSnapshot)?.name ?? null,
     duration: snap ? { n: snap.duration, unit: snap.durationUnit } : null,
     payablePaise: m.payableAmountPaise,
     gymName: settings.gymName,
@@ -178,10 +192,14 @@ export async function getPaymentScreen(membershipId: string) {
   };
 }
 
-/** Customer says "I have paid". This NEVER activates the membership — staff must verify. */
-export async function declarePayment(membershipId: string, transactionReference?: string | null) {
+/**
+ * Customer chose how to pay: UPI ("I have paid") or Card/Cash at reception.
+ * This NEVER activates the membership — staff confirm the money was received.
+ */
+export async function declarePayment(membershipId: string, transactionReference?: string | null, method: 'UPI' | 'CARD' | 'CASH' = 'UPI') {
   const txn = z.string().trim().regex(/^[A-Za-z0-9]{6,35}$/, 'Transaction ID should be 6–35 letters or digits').optional().nullable()
     .parse(transactionReference ? transactionReference : null);
+  const how = z.enum(['UPI', 'CARD', 'CASH']).parse(method);
   return writeTx(async (tx) => {
     const m = await tx.membership.findUnique({ where: { id: membershipId }, include: { payments: { orderBy: { createdAt: 'desc' }, take: 1 } } });
     if (!m) throw notFound('Registration');
@@ -192,11 +210,11 @@ export async function declarePayment(membershipId: string, transactionReference?
     }
     await tx.payment.update({
       where: { id: p.id },
-      data: { status: 'AWAITING_VERIFICATION', submittedAt: p.submittedAt ?? new Date(), transactionReference: txn ?? p.transactionReference },
+      data: { status: 'AWAITING_VERIFICATION', paymentMethod: how, submittedAt: p.submittedAt ?? new Date(), transactionReference: txn ?? p.transactionReference },
     });
     await tx.membership.update({ where: { id: m.id }, data: { membershipStatus: 'AWAITING_VERIFICATION' } });
-    await audit({ action: 'PAYMENT_DECLARED', entityType: 'Payment', entityId: p.id, summary: `${m.membershipReference}${txn ? ' with transaction ID' : ''}` }, tx);
-    return { status: 'AWAITING_VERIFICATION' as const };
+    await audit({ action: 'PAYMENT_DECLARED', entityType: 'Payment', entityId: p.id, summary: `${m.membershipReference}: ${how === 'UPI' ? 'paid by UPI' : `will pay by ${how.toLowerCase()} at reception`}${txn ? ' with transaction ID' : ''}` }, tx);
+    return { status: 'AWAITING_VERIFICATION' as const, method: how };
   });
 }
 

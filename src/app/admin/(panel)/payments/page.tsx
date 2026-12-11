@@ -41,7 +41,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: { t
                   <div className="flex justify-between gap-2"><span className="font-semibold">{p.membership.customer.fullName}</span><span className="font-bold">{formatINR(p.amountPaise)}</span></div>
                   <div className="flex justify-between gap-2 text-[13px] text-fog-500">
                     <span>{p.membership.membershipReference} · {snap?.name}</span>
-                    <span>{tab === 'VERIFIED' ? `Verified ${formatDateTime(p.verifiedAt)}${p.verifiedBy ? ' by ' + p.verifiedBy.displayName : ''}` : tab === 'REJECTED' ? `Rejected ${formatDateTime(p.rejectedAt)}` : p.submittedAt ? `Declared ${formatDateTime(p.submittedAt)}` : `Registered ${formatDateTime(p.createdAt)}`}</span>
+                    <span>{tab === 'VERIFIED' ? `Verified ${formatDateTime(p.verifiedAt)}${p.verifiedBy ? ' by ' + p.verifiedBy.displayName : ''}` : tab === 'REJECTED' ? `Rejected ${formatDateTime(p.rejectedAt)}` : p.submittedAt ? `${p.paymentMethod === 'CARD' ? 'Card at reception' : p.paymentMethod === 'CASH' ? 'Cash at reception' : 'UPI · declared'} ${formatDateTime(p.submittedAt)}` : `Registered ${formatDateTime(p.createdAt)}`}</span>
                   </div>
                   {tab === 'REJECTED' && p.rejectedReason && <span className="text-[13px] text-[#F59A8F]">{p.rejectedReason}</span>}
                 </Link>
@@ -52,7 +52,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: { t
             {selected && actionable ? (() => {
               const snap = parseSnapshot(selected.membership.planSnapshot);
               return (
-                <VerifyPanel key={selected.id} membershipId={selected.membershipId} payment={{ id: selected.id, status: selected.status, amount: formatINR(selected.amountPaise), txn: selected.transactionReference, submittedAt: selected.submittedAt ? formatDateTime(selected.submittedAt) : null }}
+                <VerifyPanel key={selected.id} membershipId={selected.membershipId} payment={{ id: selected.id, status: selected.status, method: selected.paymentMethod, amount: formatINR(selected.amountPaise), txn: selected.transactionReference, submittedAt: selected.submittedAt ? formatDateTime(selected.submittedAt) : null }}
                   name={selected.membership.customer.fullName} reference={selected.membership.membershipReference} plan={snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'}
                   start={formatDate(selected.membership.startDate)} expiry={formatDate(selected.membership.expiryDate)} enquiryRef={null} />
               );

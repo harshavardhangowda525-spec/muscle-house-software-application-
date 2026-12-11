@@ -17,6 +17,7 @@ export interface PlanDTO {
   isActive: boolean;
   isFeatured: boolean;
   displayOrder: number;
+  category: 'MEMBERSHIP' | 'PERSONAL_TRAINING';
   breakdown: PriceBreakdown;
 }
 
@@ -44,12 +45,14 @@ function arr(s: string): string[] {
 export function toPlanDTO(p: {
   id: string; name: string; description: string; duration: number; durationUnit: string; originalPricePaise: number; finalPricePaise: number;
   registrationFeePaise: number; taxBasisPoints: number; facilities: string; services: string; benefits: string; isActive: boolean; isFeatured: boolean; displayOrder: number;
+  category?: string;
 }): PlanDTO {
   return {
     id: p.id, name: p.name, description: p.description, duration: p.duration, durationUnit: p.durationUnit as DurationUnit,
     originalPricePaise: p.originalPricePaise, finalPricePaise: p.finalPricePaise, registrationFeePaise: p.registrationFeePaise,
     taxBasisPoints: p.taxBasisPoints, facilities: arr(p.facilities), services: arr(p.services), benefits: arr(p.benefits),
-    isActive: p.isActive, isFeatured: p.isFeatured, displayOrder: p.displayOrder, breakdown: computeBreakdown(p),
+    isActive: p.isActive, isFeatured: p.isFeatured, displayOrder: p.displayOrder,
+    category: p.category === 'PERSONAL_TRAINING' ? 'PERSONAL_TRAINING' : 'MEMBERSHIP', breakdown: computeBreakdown(p),
   };
 }
 

@@ -29,3 +29,43 @@ input[type='date']::-webkit-calendar-picker-indicator { filter: invert(0.8); }
   .card { @apply rounded-2xl border border-ink-750 bg-ink-850; }
   .kfield { @apply h-16 w-full rounded-[14px] border border-ink-700 bg-ink-850 px-5 text-xl text-fog-100 focus:border-2 focus:border-accent focus:outline-none; }
 }
+
+/* ---------- V2 kiosk motion & texture ---------- */
+@keyframes mh-rise { from { opacity: 0; transform: translateY(26px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes mh-drift-a { 50% { transform: translate(-6vmax, 4vmax) scale(1.08); } }
+@keyframes mh-drift-b { 50% { transform: translate(5vmax, -3vmax) scale(.92); } }
+@keyframes mh-marquee { to { transform: translateX(-50%); } }
+@keyframes mh-shine { 0% { transform: translateX(-140%) skewX(-20deg); } 55%, 100% { transform: translateX(380%) skewX(-20deg); } }
+@keyframes mh-nudge { 50% { transform: translateX(8px); } }
+@keyframes mh-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent) / 0), 0 24px 60px -24px rgb(var(--accent) / .5); } 50% { box-shadow: 0 0 0 6px rgb(var(--accent) / .12), 0 24px 60px -24px rgb(var(--accent) / .7); } }
+@keyframes mh-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+@keyframes mh-gold { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes mh-scan { 0%, 100% { top: 6%; } 50% { top: 90%; } }
+@keyframes mh-pulse-ring { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.16); opacity: 0; } }
+@keyframes mh-burst { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(2.2); opacity: 0; } }
+@keyframes mh-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(240px) rotate(300deg); opacity: 0; } }
+@keyframes mh-shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+@keyframes mh-float { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-10px) rotate(-3deg); } }
+
+.mh-rise { animation: mh-rise .75s cubic-bezier(.2,.8,.2,1) both; }
+.mh-orb-a { animation: mh-drift-a 16s ease-in-out infinite; }
+.mh-orb-b { animation: mh-drift-b 20s ease-in-out infinite; }
+.mh-marquee { animation: mh-marquee 28s linear infinite; }
+.mh-shine-sweep { position: absolute; top: 0; bottom: 0; left: 0; width: 90px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.55), rgba(255,255,255,0)); animation: mh-shine 3.4s ease-in-out infinite; }
+.mh-nudge { animation: mh-nudge 1.6s ease-in-out infinite; }
+.mh-glow { animation: mh-glow 2.8s ease-in-out infinite; }
+.mh-bob { animation: mh-bob 2.4s ease-in-out infinite; }
+.mh-gold { background: linear-gradient(90deg,#B88A2E,#F5DE9A,#E8C46A,#B88A2E); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: mh-gold 5s linear infinite; }
+.mh-scan { animation: mh-scan 2.6s ease-in-out infinite; }
+.mh-pulse-ring { animation: mh-pulse-ring 1.8s ease-out infinite; }
+.mh-burst { animation: mh-burst 2.4s ease-out infinite; }
+.mh-confetti { animation: mh-confetti 2.9s ease-in infinite; }
+.mh-shake { animation: mh-shake .5s ease-in-out; }
+.mh-float { animation: mh-float 3s ease-in-out infinite; }
+.mh-card { transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.mh-card:active { transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) {
+  .mh-rise, .mh-orb-a, .mh-orb-b, .mh-marquee, .mh-shine-sweep, .mh-nudge, .mh-glow, .mh-bob, .mh-gold, .mh-scan, .mh-pulse-ring, .mh-burst, .mh-confetti, .mh-float { animation: none !important; }
+}

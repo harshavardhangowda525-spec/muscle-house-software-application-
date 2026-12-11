@@ -4,10 +4,10 @@ import { api } from '@/lib/api-client';
 import { FormError, useApiForm } from '@/components/admin/client';
 
 export function VerifyPanel({ payment, name, reference, plan, start, expiry, enquiryRef, membershipId }: {
-  payment: { id: string; status: string; amount: string; txn: string | null; submittedAt: string | null };
+  payment: { id: string; status: string; method?: string; amount: string; txn: string | null; submittedAt: string | null };
   name: string; reference: string; plan: string; start: string; expiry: string; enquiryRef: string | null; membershipId: string;
 }) {
-  const [method, setMethod] = useState('UPI');
+  const [method, setMethod] = useState(payment.method && ['UPI', 'CASH', 'CARD', 'OTHER'].includes(payment.method) ? payment.method : 'UPI');
   const [txn, setTxn] = useState(payment.txn ?? '');
   const [note, setNote] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -27,7 +27,7 @@ export function VerifyPanel({ payment, name, reference, plan, start, expiry, enq
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
         <div className="flex flex-col gap-1"><span className="text-xs text-fog-500">Amount due</span><span className="text-2xl font-bold text-accent">{payment.amount}</span></div>
         <div className="flex flex-col gap-1"><span className="text-xs text-fog-500">Plan</span><span className="font-semibold">{plan}</span></div>
-        <div className="flex flex-col gap-1"><span className="text-xs text-fog-500">Declared paid</span><span className="font-semibold">{payment.submittedAt ?? 'Not declared'}</span></div>
+        <div className="flex flex-col gap-1"><span className="text-xs text-fog-500">{payment.method === 'CARD' ? 'Paying by card at reception' : payment.method === 'CASH' ? 'Paying by cash at reception' : 'Declared paid (UPI)'}</span><span className="font-semibold">{payment.submittedAt ?? 'Not declared'}</span></div>
         <div className="flex flex-col gap-1"><span className="text-xs text-fog-500">Customer’s transaction ID</span><span className="font-semibold">{payment.txn ?? '—'}</span></div>
       </div>
       <div className="flex flex-col gap-2.5 rounded-xl border border-ink-750 bg-ink-950 p-4 text-sm">

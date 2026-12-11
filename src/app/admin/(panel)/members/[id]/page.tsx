@@ -25,7 +25,7 @@ export default async function MemberDetail({ params }: { params: { id: string } 
       <PageHeader title={c.fullName} sub={<span className="flex flex-wrap items-center gap-2">{m.membershipReference}{m.enquiry && <> · from <Link className="underline" href={`/admin/enquiries/${m.enquiry.id}`}>{m.enquiry.enquiryReference}</Link></>} <Pill status={m.membershipStatus} label={MEMBERSHIP_STATUS_LABEL[m.membershipStatus]} /></span>} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-4">
-          {open && <VerifyPanel payment={{ id: open.id, status: open.status, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null }}
+          {open && <VerifyPanel payment={{ id: open.id, status: open.status, method: open.paymentMethod, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null }}
             name={c.fullName} reference={m.membershipReference} plan={snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'} start={formatDate(m.startDate)} expiry={formatDate(m.expiryDate)} enquiryRef={m.enquiry?.enquiryReference ?? null} membershipId={m.id} />}
           <Card title="Membership">
             <KV rows={[
@@ -33,6 +33,7 @@ export default async function MemberDetail({ params }: { params: { id: string } 
               ['Start date', formatDate(m.startDate)], ['Expiry date', formatDate(m.expiryDate)],
               ['Membership price', formatINR(m.basePricePaise)], ['Discount', m.discountPaise ? '− ' + formatINR(m.discountPaise) : '—'],
               ['Registration fee', formatINR(m.registrationFeePaise)], ['Tax', m.taxPaise ? formatINR(m.taxPaise) : '—'],
+              ...(m.addOnSnapshot ? [['Personal training add-on', `${parseSnapshot(m.addOnSnapshot)?.name ?? 'PT'} · ${formatINR(m.addOnPaise)}`] as [string, string]] : []),
               ['Final payable', <strong key="p" className="text-accent">{formatINR(m.payableAmountPaise)}</strong>],
               ['Registered', formatDateTime(m.createdAt)], ['Activated', m.activatedAt ? formatDateTime(m.activatedAt) : '—'],
               ...(m.guardianName ? [['Guardian consent', `${m.guardianName} · +91 ${m.guardianPhone} · ${formatDateTime(m.guardianConsentAt)}`] as [string, string]] : []),
@@ -41,8 +42,8 @@ export default async function MemberDetail({ params }: { params: { id: string } 
             <p className="text-xs text-fog-600">Prices are a snapshot from registration time; later plan changes do not alter this record.</p>
           </Card>
           <Card title="Member details">
-            <KV rows={[['Full name', c.fullName], ['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null], ['Emergency contact', [c.emergencyContactName, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address]]} />
-            <CustomerEditForm membershipId={m.id} fields={settings.formFields} initial={{ fullName: c.fullName, phone: c.normalizedPhone, email: c.email ?? '', dateOfBirth: c.dateOfBirth ?? '', address: c.address ?? '', emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, '') }} />
+            <KV rows={[['Full name', c.fullName], ['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null], ['Gender', c.gender === 'MALE' ? 'Male' : c.gender === 'FEMALE' ? 'Female' : null], ['Emergency contact', [c.emergencyContactName, c.emergencyContactRelation, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address]]} />
+            <CustomerEditForm membershipId={m.id} fields={settings.formFields} initial={{ fullName: c.fullName, phone: c.normalizedPhone, email: c.email ?? '', dateOfBirth: c.dateOfBirth ?? '', address: c.address ?? '', emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, ''), emergencyContactRelation: c.emergencyContactRelation ?? '', gender: c.gender ?? '' }} />
           </Card>
           <Card title="Payment history">
             <ul className="flex flex-col gap-2">

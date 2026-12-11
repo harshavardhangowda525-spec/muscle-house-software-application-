@@ -24,6 +24,7 @@ export const planInputSchema = z.object({
   benefits: list.default([]),
   isActive: z.boolean().default(true),
   isFeatured: z.boolean().default(false),
+  category: z.enum(['MEMBERSHIP', 'PERSONAL_TRAINING']).default('MEMBERSHIP'),
 }).refine((v) => v.finalPrice > 0, { message: 'Final price must be more than zero', path: ['finalPrice'] })
   .refine((v) => v.finalPrice <= v.originalPrice || v.originalPrice === 0, { message: 'Discounted price cannot exceed the original price', path: ['finalPrice'] });
 
@@ -35,7 +36,7 @@ function toData(v: z.output<typeof planInputSchema>) {
     originalPricePaise: v.originalPrice === 0 ? v.finalPrice : v.originalPrice, finalPricePaise: v.finalPrice,
     registrationFeePaise: v.registrationFee, taxBasisPoints: Math.round(v.taxPercent * 100),
     facilities: JSON.stringify(v.facilities), services: JSON.stringify(v.services), benefits: JSON.stringify(v.benefits),
-    isActive: v.isActive, isFeatured: v.isFeatured,
+    isActive: v.isActive, isFeatured: v.isFeatured, category: v.category,
   };
 }
 

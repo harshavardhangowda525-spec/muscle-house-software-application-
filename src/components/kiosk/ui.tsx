@@ -89,3 +89,47 @@ export function Modal({ children, labelledBy }: { children: ReactNode; labelledB
     </motion.div>
   );
 }
+
+/** Drifting glow + film-grain texture behind every kiosk screen. */
+export function Backdrop() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+      <div className="mh-orb-a absolute -right-[18vmax] -top-[24vmax] h-[62vmax] w-[62vmax] rounded-full" style={{ background: 'radial-gradient(circle, rgb(var(--accent) / .16), rgb(var(--accent) / 0) 65%)' }} />
+      <div className="mh-orb-b absolute -bottom-[26vmax] -left-[20vmax] h-[56vmax] w-[56vmax] rounded-full" style={{ background: 'radial-gradient(circle, rgba(232,196,106,.14), rgba(232,196,106,0) 65%)' }} />
+      <svg className="absolute inset-0 h-full w-full opacity-[0.06] mix-blend-overlay">
+        <filter id="mh-grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" /></filter>
+        <rect width="100%" height="100%" filter="url(#mh-grain)" />
+      </svg>
+    </div>
+  );
+}
+
+/** Scrolling offer banner (text from Settings; items separated by "•"). */
+export function OfferTicker({ text }: { text: string }) {
+  const items = text.split(/[•|]/).map((t) => t.trim()).filter(Boolean);
+  if (!items.length) return null;
+  const row = items.flatMap((t, i) => [<span key={'t' + i}>{t}</span>, <span key={'s' + i}>★</span>]);
+  return (
+    <div aria-hidden="true" className="relative flex h-11 flex-none items-center overflow-hidden bg-[#E8C46A] text-[#1A1407]">
+      <div className="mh-marquee flex gap-12 whitespace-nowrap pl-6 font-display text-xl font-extrabold tracking-[0.08em]">{row}{row}</div>
+    </div>
+  );
+}
+
+/** Two-option toggle used for gender and yes/no questions. */
+export function Segmented<T extends string>({ label, value, options, onChange, error, id }: { label: string; value: T | ''; options: { value: T; label: string }[]; onChange: (v: T) => void; error?: string; id: string }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span id={id} className="text-base font-semibold">{label}</span>
+      <div role="radiogroup" aria-labelledby={id} className="grid grid-cols-2 gap-2.5">
+        {options.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
+            className={`h-16 rounded-[14px] text-lg font-bold transition ${value === o.value ? 'border-2 border-accent bg-accent text-ink-950 shadow-[0_10px_30px_-12px_rgb(var(--accent)/.6)]' : error ? 'border-2 border-[#F0786A] bg-ink-850' : 'border border-ink-700 bg-ink-850'}`}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {error && <span className="text-[15px] text-[#F59A8F]">{error}</span>}
+    </div>
+  );
+}

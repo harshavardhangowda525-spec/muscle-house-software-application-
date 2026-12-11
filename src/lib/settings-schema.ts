@@ -15,6 +15,9 @@ export const settingsSchema = z.object({
   address: z.string().trim().max(300),
   membershipCardNote: z.string().trim().max(160),
   pdfFooterNote: z.string().trim().max(300),
+  whatsappNumber: z.string().trim().max(20).refine((v) => !v || /^\+?\d{10,15}$/.test(v.replace(/[\s-]/g, '')), 'Enter a WhatsApp number with country code, e.g. 919845012345'),
+  offerTitle: z.string().trim().max(60),
+  offerBanner: z.string().trim().max(300),
   referencePrefix: z.string().trim().regex(/^[A-Z0-9]{2,6}$/, '2–6 capital letters or digits'),
   payment: z.object({
     mode: z.enum(['UPI_ID', 'MERCHANT_QR']),
@@ -29,6 +32,8 @@ export const settingsSchema = z.object({
     address: fieldCfg,
     emergencyContactName: fieldCfg,
     emergencyContactPhone: fieldCfg,
+    emergencyContactRelation: fieldCfg,
+    gender: fieldCfg,
     preferredStartDate: fieldCfg,
   }),
   kiosk: z.object({
@@ -67,17 +72,23 @@ export const DEFAULT_SETTINGS: AppSettings = {
   address: '',
   membershipCardNote: 'Prices include all fees shown.',
   pdfFooterNote: '',
+  whatsappNumber: '',
+  offerTitle: '',
+  offerBanner: '',
   referencePrefix: 'GYM',
   payment: { mode: 'UPI_ID', upiId: '', payeeName: '', merchantQrFile: null, instructions: 'Need help paying? Please ask at reception.' },
   formFields: {
     email: { enabled: true, required: false },
-    dateOfBirth: { enabled: true, required: true },
-    address: { enabled: false, required: false },
+    dateOfBirth: { enabled: true, required: false },
+    address: { enabled: true, required: false },
     emergencyContactName: { enabled: true, required: false },
     emergencyContactPhone: { enabled: true, required: false },
+    emergencyContactRelation: { enabled: true, required: false },
+    gender: { enabled: true, required: false },
     preferredStartDate: { enabled: true, required: true },
   },
-  kiosk: { inactivitySeconds: 90, warningSeconds: 20, completionResetSeconds: 30 },
+  // Warning appears after 60 s without a touch, then counts down 20 s before resetting.
+  kiosk: { inactivitySeconds: 80, warningSeconds: 20, completionResetSeconds: 30 },
   minors: { allowMinors: false, minimumAge: 16, guardianRequiredUnder: 18 },
   enquiry: { requireTermsAcceptance: false },
   backup: { autoDailyEnabled: true, autoHour: 22, retainCount: 30, externalDir: '' },
@@ -91,5 +102,10 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
   address: 'Address',
   emergencyContactName: 'Emergency contact name',
   emergencyContactPhone: 'Emergency contact number',
+  emergencyContactRelation: 'Emergency contact relationship',
+  gender: 'Gender',
   preferredStartDate: 'Preferred start date',
 };
+
+export const LEAD_SOURCES = ['Instagram', 'Walk-in / saw the gym', 'Google', 'Friend or family', 'Flyer / banner', 'Other'] as const;
+export const GENDERS = ['MALE', 'FEMALE'] as const;

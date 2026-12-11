@@ -47,8 +47,12 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
   const { createAdminUser } = await import('../src/server/services/users');
 
   await saveSettings({
-    ...s0, demoMode: true, gymName: 'Demo Fitness Club', referencePrefix: 'GYM', address: '[Demo address — configure in Settings]',
-    contactPhone: '[Demo phone]', pdfFooterNote: 'DEMONSTRATION DATA', payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Demo Fitness Club' },
+    ...s0, demoMode: true, gymName: 'Muscle House', referencePrefix: 'MH', address: 'Gym & Fitness Center · HSR Layout, Sector 2, Bengaluru',
+    contactPhone: '[Demo phone]', pdfFooterNote: 'DEMONSTRATION DATA', welcomeHeadline: 'Your fitness. Your new year.',
+    welcomeMessage: 'Join today, or tell us what you’re looking for — we’ll take it from there.',
+    offerTitle: 'New Year Fitness Offer', offerBanner: 'New Year Fitness Offer • Save up to ₹3,000 • Free gym bag on 12-month membership • Personal training from ₹12,000',
+    membershipCardNote: 'Limited-period New Year offer. Terms and conditions apply.',
+    payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Muscle House' },
   });
 
   let adminId = (await prisma.adminUser.findFirst({ where: { role: 'OWNER' } }))?.id;
@@ -60,13 +64,21 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
   }
 
   if ((await prisma.membershipPlan.count()) === 0) {
+    // Muscle House New Year Fitness Offer (as supplied by the client).
+    const base = ['Full gym access', 'Strength & cardio equipment', 'Floor assistance from trainers', 'Locker & shower facilities'];
     const plans = [
-      { name: 'Monthly', duration: 1, durationUnit: 'MONTHS', originalPrice: '1500', finalPrice: '1500', registrationFee: '0', benefits: ['Full gym floor access', 'Locker room & showers', 'Free fitness assessment'] },
-      { name: 'Quarterly', duration: 3, durationUnit: 'MONTHS', originalPrice: '4500', finalPrice: '4000', registrationFee: '0', isFeatured: true, benefits: ['Everything in Monthly', 'Group classes', '1 trainer consultation'] },
-      { name: 'Half-yearly', duration: 6, durationUnit: 'MONTHS', originalPrice: '9000', finalPrice: '7500', registrationFee: '0', benefits: ['Everything in Quarterly', 'Diet consultation', '2-week freeze'] },
-      { name: 'Annual', duration: 1, durationUnit: 'YEARS', originalPrice: '18000', finalPrice: '13500', registrationFee: '0', benefits: ['Everything in Half-yearly', 'Personal locker', '1-month freeze'] },
+      { name: '1 Month', duration: 1, durationUnit: 'MONTHS', originalPrice: '3000', finalPrice: '2500', benefits: base },
+      { name: '3 Months', duration: 3, durationUnit: 'MONTHS', originalPrice: '6000', finalPrice: '5500', benefits: base },
+      { name: '6 Months', duration: 6, durationUnit: 'MONTHS', originalPrice: '9000', finalPrice: '8000', benefits: base },
+      { name: '12 Months', duration: 12, durationUnit: 'MONTHS', originalPrice: '15000', finalPrice: '12000', isFeatured: true, benefits: [...base, 'Free Muscle House gym bag'] },
     ];
-    for (const p of plans) await createPlan({ description: 'Sample plan — demo pricing', ...p }, adminId);
+    for (const p of plans) await createPlan({ description: 'New Year Fitness Offer', registrationFee: '0', ...p }, adminId);
+    await createPlan({
+      name: 'Standard PT', category: 'PERSONAL_TRAINING', duration: 22, durationUnit: 'DAYS', originalPrice: '12000', finalPrice: '12000', registrationFee: '0',
+      description: '12 one-to-one sessions in 22 days (3–4 per week)',
+      benefits: ['12 one-to-one PT sessions', '45–60 minutes per session', 'Initial fitness assessment', 'Personalised workout plan', 'Basic nutrition guidance'],
+      services: ['Weekly progress monitoring', 'Trainer supervision', 'Workout progress report'],
+    }, adminId);
   }
   let terms = await prisma.termsVersion.findFirst({ where: { isActive: true } });
   if (!terms) {
@@ -74,20 +86,23 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
     await prisma.termsVersion.update({ where: { id: d.id }, data: { isDemo: true } });
     terms = await publishTerms(d.id, adminId);
   }
-  const plans = await prisma.membershipPlan.findMany({ orderBy: { displayOrder: 'asc' } });
+  const plans = await prisma.membershipPlan.findMany({ where: { category: 'MEMBERSHIP' }, orderBy: { displayOrder: 'asc' } });
+  const pt = await prisma.membershipPlan.findFirst({ where: { category: 'PERSONAL_TRAINING' } });
+  const sources = ['Instagram', 'Walk-in / saw the gym', 'Google', 'Friend or family', 'Flyer / banner', 'Other'] as const;
   const today = new Date().toISOString().slice(0, 10);
   const key = () => crypto.randomBytes(16).toString('hex');
-  const details = (i: number) => ({ fullName: PEOPLE[i % PEOPLE.length], phone: `90000${String(10000 + i).slice(-5)}`, dateOfBirth: `199${i % 10}-0${(i % 9) + 1}-1${i % 9}`, email: `demo${i}@example.com` });
+  const details = (i: number) => ({ fullName: PEOPLE[i % PEOPLE.length], phone: `90000${String(10000 + i).slice(-5)}`, dateOfBirth: `199${i % 10}-0${(i % 9) + 1}-1${i % 9}`, email: `demo${i}@example.com`, gender: (i % 2 ? 'FEMALE' : 'MALE') as 'MALE' | 'FEMALE', emergencyContactName: 'Demo Contact', emergencyContactRelation: 'Sibling' });
   const daysAgo = (n: number) => new Date(Date.now() - n * 86400000 - Math.floor(Math.random() * 8) * 3600000);
 
   for (let i = 0; i < 6; i++) {
-    const e = await createKioskEnquiry({ details: details(i), planId: plans[i % plans.length].id, acceptTerms: true, termsVersionId: terms.id, submissionKey: key() });
+    const d = details(i);
+    const e = await createKioskEnquiry({ fullName: d.fullName, phone: d.phone, gender: d.gender, planId: plans[i % plans.length].id, leadSource: sources[i % sources.length], wantsPersonalTraining: i % 3 === 0, comments: i === 0 ? 'Evening timings, weight loss' : undefined, submissionKey: key() });
     const statuses = ['NEW', 'INTERESTED', 'FOLLOW_UP', 'READY', 'NEW', 'CLOSED'];
     await prisma.enquiry.update({ where: { id: e.enquiryId }, data: { status: statuses[i], createdAt: daysAgo(i * 3 + 1) } });
     await generateEnquiryPdf(e.enquiryId);
   }
   for (let i = 6; i < 12; i++) {
-    const r = await createKioskRegistration({ details: details(i), planId: plans[i % plans.length].id, startDate: today, acceptTerms: true, termsVersionId: terms.id, submissionKey: key() }, null);
+    const r = await createKioskRegistration({ details: details(i), planId: plans[i % plans.length].id, addOnPlanId: i === 8 && pt ? pt.id : null, startDate: today, acceptTerms: true, termsVersionId: terms.id, submissionKey: key() }, null);
     const m = await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId }, include: { payments: true } });
     await prisma.membership.update({ where: { id: m.id }, data: { createdAt: daysAgo((i - 6) * 4) } });
     if (i <= 9) {

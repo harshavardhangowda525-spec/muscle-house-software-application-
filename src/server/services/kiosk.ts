@@ -17,6 +17,8 @@ export async function getKioskConfig() {
       address: s.address,
       contactPhone: s.contactPhone,
       membershipCardNote: s.membershipCardNote,
+      offerTitle: s.offerTitle,
+      offerBanner: s.offerBanner,
     },
     formFields: s.formFields,
     kiosk: s.kiosk,
@@ -24,7 +26,8 @@ export async function getKioskConfig() {
     enquiryRequiresTerms: s.enquiry.requireTermsAcceptance,
     demoMode: s.demoMode,
     referencePrefix: s.referencePrefix,
-    plans,
+    plans: plans.filter((p) => p.category === 'MEMBERSHIP'),
+    ptPlans: plans.filter((p) => p.category === 'PERSONAL_TRAINING'),
     terms: usable ? { id: usable.id, version: usable.version, title: usable.title, content: usable.content, effectiveDate: usable.effectiveDate, isDemo: usable.isDemo } : null,
     // Shown on enquiries even when registration is blocked (e.g. demo terms on a production install).
     termsConfigured: !!active,

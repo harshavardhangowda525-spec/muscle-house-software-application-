@@ -32,17 +32,21 @@ export default async function EnquiryDetail({ params }: { params: { id: string }
           <Card title="Customer">
             <KV rows={[
               ['Full name', c.fullName], ['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null],
-              ['Emergency contact', [c.emergencyContactName, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address],
+              ['Gender', c.gender === 'MALE' ? 'Male' : c.gender === 'FEMALE' ? 'Female' : null],
+              ['Emergency contact', [c.emergencyContactName, c.emergencyContactRelation, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address],
             ]} />
             <CustomerEditForm enquiryId={e.id} fields={settings.formFields} initial={{
               fullName: c.fullName, phone: c.normalizedPhone, email: c.email ?? '', dateOfBirth: c.dateOfBirth ?? '', address: c.address ?? '',
-              emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, ''),
+              emergencyContactName: c.emergencyContactName ?? '', emergencyContactPhone: (c.emergencyContactPhone ?? '').replace(/\D/g, ''), emergencyContactRelation: c.emergencyContactRelation ?? '', gender: c.gender ?? '',
             }} />
             <Link href={`/admin/customers/${c.id}`} className="text-sm text-fog-500 hover:text-fog-100">Full customer history →</Link>
           </Card>
           <Card title="Interested membership">
             <KV rows={[
               ['Plan at enquiry', snap ? `${snap.name} · ${formatINR(snap.breakdown.payableAmountPaise)}` : 'None selected'],
+              ['Personal training', e.wantsPersonalTraining === null ? '—' : e.wantsPersonalTraining ? 'Interested' : 'Not interested'],
+              ['Heard about us via', e.leadSource ?? '—'],
+              ['Comments', e.comments ?? '—'],
               ['Current price', e.interestedPlan ? (e.interestedPlan.isActive ? formatINR(plans.find((p) => p.id === e.interestedPlanId)?.breakdown.payableAmountPaise ?? 0) : 'Plan no longer offered') : '—'],
             ]} />
           </Card>
