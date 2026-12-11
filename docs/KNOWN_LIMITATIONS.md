@@ -1,5 +1,9 @@
 # Known limitations
 
+- **WhatsApp reference** is not sent automatically (that needs the paid WhatsApp Business API and internet).
+  Customers can optionally scan a QR that opens a WhatsApp chat with the gym with their reference typed in.
+- **Card payments** are taken at reception. The kiosk never collects card numbers (not permitted without a
+  certified payment gateway).
 - **Payment confirmation is manual.** UPI QR codes do not notify the system. Staff must check the
   merchant app or bank statement before verifying. There is no automatic reconciliation (out of scope).
 - **Generated QR compatibility** depends on each UPI app. Test with the apps your customers use (see the

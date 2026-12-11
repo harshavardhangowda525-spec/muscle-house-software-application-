@@ -1,5 +1,16 @@
 # Testing report
 
+## V2 update (client revisions)
+
+| Suite | Result |
+|---|---|
+| Unit + integration (`npm test`) | 41 passed — adds: enquiry without terms, enquiry required fields, lookup by mobile number only (reveals only name/number/gender + what was enquired), PT add-on pricing and snapshot, card-at-reception declaration never activates the membership, terms re-acceptance via the join flow |
+| Browser run (`npm run test:e2e`, demo data) | 11/11 — welcome with offer banner; enquiry (plan + PT carried into the form, validation messages that clear when fixed, check details, thank-you with optional reference, no terms); returning by mobile only; terms reminder; card → reception pop-up; new member → UPI pop-up with QR → *I have paid* + transaction ID; idle warning after 60 s; portrait layout; admin card verification and PT add-on on the member; enquiry fields in admin; no JavaScript errors |
+| Typecheck / lint / production build | clean |
+
+The original V1 report follows.
+
+
 Environment used for development testing: Linux, Node.js 22, Chromium (Playwright 1.63), production
 build served by `server.mjs`. Windows-specific items and real UPI apps could not be exercised in the
 development environment; they have on-site acceptance tests below.

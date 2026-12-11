@@ -199,7 +199,7 @@ function ThankYou({ info, method, token, onDone, seconds }: { info: PaymentInfo;
         <p className="text-xl leading-relaxed text-fog-300">
           {later ? <>Your registration is saved. Pay at reception any time, or come back to this kiosk and tap <strong className="text-fog-100">Already enquired?</strong> with your mobile number.</>
             : desk ? <>Please go to <strong className="text-fog-100">reception</strong> to pay {formatINR(info.payablePaise)} by {method === 'CASH' ? 'cash' : 'card'}. Your membership is activated as soon as you’ve paid.</>
-            : <>Welcome to <strong className="text-fog-100">{info.gymName}</strong>. Your {info.duration ? durationLabel(info.duration.n, info.duration.unit) : ''} membership will be activated as soon as our team confirms your payment.</>}
+            : <>Welcome to <strong className="text-fog-100">{info.gymName}</strong>. Your {info.duration ? durationLabel(info.duration.n, info.duration.unit).replace(/s$/, '').replace(' ', '-') : ''} membership will be activated as soon as our team confirms your payment.</>}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           <span className="rounded-xl bg-[#F2D36B]/[0.12] px-4 py-2.5 text-[15px] font-bold text-[#F2D36B]">{later ? 'Payment · pending' : desk ? `Pay at reception · ${method === 'CASH' ? 'cash' : 'card'}` : 'Payment · awaiting confirmation'}</span>

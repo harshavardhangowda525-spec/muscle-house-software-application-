@@ -250,15 +250,18 @@ export default function KioskApp() {
 
     case 'enquiryForm':
       body = (
-        <Screen key="enquiryForm" className="!gap-5">
+        <Screen key="enquiryForm" className="!gap-4">
           {header({ back: () => go('plans'), cancelLabel: submitLabel })}
           {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
           <div className="mh-rise flex flex-col gap-1.5">
             <H1>Tell us about your requirement</H1>
             <p className="text-[17px] text-fog-500">Fields marked * are required. It takes under a minute.</p>
           </div>
-          <form className="flex flex-1 flex-col gap-5" noValidate onSubmit={(e) => { e.preventDefault(); submitEnquiryForm(); }}>
-            <EnquiryFormFields cfg={cfg} form={s.enquiry} setForm={(f) => setS((x) => ({ ...x, enquiry: f }))} errors={enqErrors} />
+          <form className="flex flex-1 flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); submitEnquiryForm(); }}>
+            <EnquiryFormFields cfg={cfg} form={s.enquiry} errors={enqErrors} setForm={(f) => {
+              setEnqErrors((errs) => { const next = { ...errs }; for (const k of Object.keys(next) as (keyof EnquiryForm)[]) if (f[k] !== s.enquiry[k]) delete next[k]; return next; });
+              setS((x) => ({ ...x, enquiry: f }));
+            }} />
             <div className="mt-auto flex justify-end">
               <BigButton type="submit" className="shadow-[0_18px_50px_-18px_rgb(var(--accent)/.6)]">Continue <Icon name="next" className="h-6 w-6" stroke={2.6} /></BigButton>
             </div>
@@ -354,8 +357,13 @@ export default function KioskApp() {
             )}
           </div>
           <form className="flex flex-1 flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submitDetails(); }} noValidate>
-            <DetailsForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} startDate={s.startDate}
-              setStartDate={(v) => setS((p) => ({ ...p, startDate: v }))} guardian={s.guardian} setGuardian={(g) => setS((p) => ({ ...p, guardian: g }))} errors={errors} />
+            <DetailsForm cfg={cfg} details={s.details} startDate={s.startDate} guardian={s.guardian} errors={errors}
+              setDetails={(d) => {
+                setErrors((errs) => { const next = { ...errs }; for (const k of Object.keys(d) as (keyof Details)[]) if (d[k] !== s.details[k]) delete next[k]; return next; });
+                setS((p) => ({ ...p, details: d }));
+              }}
+              setStartDate={(v) => { setErrors((errs) => { const { startDate: _drop, ...rest } = errs; void _drop; return rest; }); setS((p) => ({ ...p, startDate: v })); }}
+              setGuardian={(g) => { setErrors((errs) => { const { guardianName: _a, guardianPhone: _b, guardianConsent: _c, ...rest } = errs; void _a; void _b; void _c; return rest; }); setS((p) => ({ ...p, guardian: g })); }} />
             <div className="mt-auto flex justify-end">
               <BigButton type="submit" className="shadow-[0_18px_50px_-18px_rgb(var(--accent)/.6)]">Continue to check details <Icon name="next" className="h-6 w-6" stroke={2.6} /></BigButton>
             </div>

@@ -21,9 +21,9 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
   const second = words.slice(half).join(' ');
   const from = cfg.plans.length ? Math.min(...cfg.plans.map((p) => p.breakdown.payableAmountPaise)) : null;
   return (
-    <div className="flex min-h-[100dvh] flex-col">
+    <div className="flex h-[100dvh] flex-col overflow-hidden">
       {b.offerBanner && <OfferTicker text={b.offerBanner} />}
-      <Screen className="relative !py-8 md:!px-16">
+      <Screen className="relative !min-h-0 flex-1 !py-7 md:!px-16">
         <svg aria-hidden="true" viewBox="0 0 900 900" className="pointer-events-none absolute -right-80 -top-40 h-[900px] w-[900px] animate-[spin_60s_linear_infinite] text-accent opacity-[0.2]">
           <circle cx="450" cy="450" r="440" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 14" />
           <circle cx="450" cy="450" r="330" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -50,7 +50,7 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
                 <span className="h-2 w-2 rounded-full bg-[#E8C46A] shadow-[0_0_12px_#E8C46A]" />{b.offerTitle.toUpperCase()}
               </div>
             )}
-            <h1 className="mh-rise font-display text-[72px] font-extrabold uppercase leading-[0.9] md:text-[96px] xl:text-[108px]" style={{ animationDelay: '.2s' }}>
+            <h1 className="mh-rise font-display text-[68px] font-extrabold uppercase leading-[0.9] md:text-[88px] xl:text-[100px]" style={{ animationDelay: '.2s' }}>
               {first}{second && <><br /><span className="text-accent [text-shadow:0_0_40px_rgb(var(--accent)/.35)]">{second}</span></>}
             </h1>
             <p className="mh-rise max-w-[480px] text-xl leading-relaxed text-fog-400" style={{ animationDelay: '.3s' }}>
@@ -235,7 +235,7 @@ export function validateEnquiry(f: EnquiryForm): EnquiryErrors {
 export function EnquiryFormFields({ cfg, form, setForm, errors }: { cfg: KioskConfig; form: EnquiryForm; setForm: (f: EnquiryForm) => void; errors: EnquiryErrors }) {
   const set = <K extends keyof EnquiryForm>(k: K, v: EnquiryForm[K]) => setForm({ ...form, [k]: v });
   return (
-    <div className="grid grid-cols-1 gap-x-6 gap-y-[18px] md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 md:grid-cols-2">
       <KField id="enq-name" label="Name *" value={form.fullName} onChange={(v) => set('fullName', v)} error={errors.fullName} autoComplete="name" />
       <KField id="enq-phone" label="Contact number *" value={form.phone} onChange={(v) => set('phone', v.replace(/[^\d ]/g, '').slice(0, 11))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" />
       <KSelect id="enq-plan" label="Gym membership" value={form.planId} onChange={(v) => set('planId', v)}
@@ -417,13 +417,15 @@ export function ReviewGrid({ rows, onEdit }: { rows: [string, string][]; onEdit:
 export function joinReviewRows(cfg: KioskConfig, d: Details, startDate: string, guardian: Guardian): [string, string][] {
   const f = cfg.formFields;
   const rows: [string, string][] = [['Full name', d.fullName], ['Mobile', '+91 ' + d.phone]];
-  if (f.gender.enabled) rows.push(['Gender', genderLabel(d.gender)]);
+  if (f.gender.enabled && d.gender) rows.push(['Gender', genderLabel(d.gender)]);
   if (f.preferredStartDate.enabled) rows.push(['Preferred start date', formatDate(startDate || todayISO())]);
-  if (f.email.enabled) rows.push(['Email', d.email]);
-  if (f.dateOfBirth.enabled) rows.push(['Date of birth', d.dateOfBirth ? formatDate(d.dateOfBirth) : '']);
-  if (f.address.enabled) rows.push(['Address', d.address]);
-  if (f.emergencyContactName.enabled || f.emergencyContactRelation.enabled) rows.push(['Emergency contact', [d.emergencyContactName, d.emergencyContactRelation].filter(Boolean).join(' · ')]);
-  if (f.emergencyContactPhone.enabled) rows.push(['Emergency mobile', d.emergencyContactPhone ? '+91 ' + d.emergencyContactPhone : '']);
+  // Optional fields are listed only when filled in.
+  if (f.email.enabled && d.email) rows.push(['Email', d.email]);
+  if (f.dateOfBirth.enabled && d.dateOfBirth) rows.push(['Date of birth', formatDate(d.dateOfBirth)]);
+  if (f.address.enabled && d.address) rows.push(['Address', d.address]);
+  const ec = [d.emergencyContactName, d.emergencyContactRelation].filter(Boolean).join(' · ');
+  if (ec) rows.push(['Emergency contact', ec]);
+  if (d.emergencyContactPhone) rows.push(['Emergency mobile', '+91 ' + d.emergencyContactPhone]);
   if (guardianNeeded(cfg, d.dateOfBirth) === 'required') rows.push(['Guardian', `${guardian.name} · +91 ${guardian.phone}`]);
   return rows;
 }
