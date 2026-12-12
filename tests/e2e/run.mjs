@@ -32,11 +32,11 @@ const enquiryPhone = phone();
 
 await step('Welcome: no offer, photo background, three actions, sliding highlight, footer', async () => {
   await k.goto(BASE + '/kiosk');
-  if (await k.getByText(/New Year Fitness Offer/i).count()) throw new Error('Offer still shown on the home screen');
-  if (!(await k.locator('[style*="/api/files/branding/"]').count())) throw new Error('No home background photo');
+  await k.locator('[style*="/api/files/branding/"]').first().waitFor({ state: 'attached', timeout: 15000 }).catch(() => { throw new Error('No home background photo'); });
   await visible(k.getByRole('button', { name: /Join the gym/i }), 'join');
   await visible(k.getByRole('button', { name: /^Enquiry/i }), 'enquiry');
   await visible(k.getByRole('button', { name: /Already enquired/i }), 'returning');
+  if (await k.getByText(/New Year Fitness Offer/i).count()) throw new Error('Offer still shown on the home screen');
   await visible(k.getByText('Powered by Infinity Web & Apps'), 'footer');
   await shot(k, '01-welcome.png');
   const joinBox = await k.getByRole('button', { name: /Join the gym/i }).getAttribute('data-active');
