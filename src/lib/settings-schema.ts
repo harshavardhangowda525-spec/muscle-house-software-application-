@@ -6,6 +6,7 @@ const fieldCfg = z.object({ enabled: z.boolean(), required: z.boolean() });
 export const settingsSchema = z.object({
   gymName: z.string().trim().min(1).max(80),
   logoFile: z.string().nullable(),
+  homeImages: z.array(z.string()).max(8),
   primaryColor: hex,
   secondaryColor: hex,
   welcomeHeadline: z.string().trim().min(1).max(80),
@@ -63,6 +64,7 @@ export type FieldKey = keyof AppSettings['formFields'];
 export const DEFAULT_SETTINGS: AppSettings = {
   gymName: 'Your Gym Name',
   logoFile: null,
+  homeImages: [],
   primaryColor: '#C6F432',
   secondaryColor: '#3DD9C1',
   welcomeHeadline: 'Stronger starts today.',

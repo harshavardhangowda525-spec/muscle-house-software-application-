@@ -4,7 +4,7 @@ import type { AppSettings } from '@/lib/settings-schema';
 export interface KioskConfig {
   branding: {
     gymName: string; logoUrl: string | null; primaryColor: string; secondaryColor: string; welcomeHeadline: string; welcomeMessage: string;
-    address: string; contactPhone: string; membershipCardNote: string; offerTitle: string; offerBanner: string;
+    address: string; contactPhone: string; membershipCardNote: string; offerTitle: string; offerBanner: string; homeImageUrls: string[];
   };
   formFields: AppSettings['formFields'];
   kiosk: AppSettings['kiosk'];

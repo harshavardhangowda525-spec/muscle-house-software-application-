@@ -35,7 +35,7 @@ export default async function MemberDetail({ params }: { params: { id: string } 
               ['Registration fee', formatINR(m.registrationFeePaise)], ['Tax', m.taxPaise ? formatINR(m.taxPaise) : '—'],
               ...(m.addOnSnapshot ? [['Personal training add-on', `${parseSnapshot(m.addOnSnapshot)?.name ?? 'PT'} · ${formatINR(m.addOnPaise)}`] as [string, string]] : []),
               ['Final payable', <strong key="p" className="text-accent">{formatINR(m.payableAmountPaise)}</strong>],
-              ['Registered', formatDateTime(m.createdAt)], ['Activated', m.activatedAt ? formatDateTime(m.activatedAt) : '—'],
+              ['Purchase date', formatDateTime(m.createdAt)], ['Activated', m.activatedAt ? formatDateTime(m.activatedAt) : '—'],
               ...(m.guardianName ? [['Guardian consent', `${m.guardianName} · +91 ${m.guardianPhone} · ${formatDateTime(m.guardianConsentAt)}`] as [string, string]] : []),
               ...(m.cancelReason ? [['Cancelled', `${formatDateTime(m.cancelledAt)} — ${m.cancelReason}`] as [string, string]] : []),
             ]} />

@@ -55,6 +55,20 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
     payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Muscle House' },
   });
 
+  // Home-screen background photos (free-licence stock photos; replace with the gym's own in Settings).
+  const { saveImageUpload } = await import('../src/server/services/uploads');
+  const sNow = await getSettings();
+  if (!sNow.homeImages.length) {
+    const fs = await import('node:fs');
+    const pathMod = await import('node:path');
+    const dir = pathMod.join(process.cwd(), 'scripts', 'demo-assets');
+    const names: string[] = [];
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jpg')).sort()) {
+      names.push(await saveImageUpload(new File([fs.readFileSync(pathMod.join(dir, f))], f, { type: 'image/jpeg' }), 'branding'));
+    }
+    await saveSettings({ ...sNow, homeImages: names });
+  }
+
   let adminId = (await prisma.adminUser.findFirst({ where: { role: 'OWNER' } }))?.id;
   if (!adminId) {
     const pw = 'Demo' + crypto.randomBytes(6).toString('hex');
@@ -67,9 +81,9 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
     // Muscle House New Year Fitness Offer (as supplied by the client).
     const base = ['Full gym access', 'Strength & cardio equipment', 'Floor assistance from trainers', 'Locker & shower facilities'];
     const plans = [
-      { name: '1 Month', duration: 1, durationUnit: 'MONTHS', originalPrice: '3000', finalPrice: '2500', benefits: base },
-      { name: '3 Months', duration: 3, durationUnit: 'MONTHS', originalPrice: '6000', finalPrice: '5500', benefits: base },
-      { name: '6 Months', duration: 6, durationUnit: 'MONTHS', originalPrice: '9000', finalPrice: '8000', benefits: base },
+      { name: '1 Month', duration: 1, durationUnit: 'MONTHS', originalPrice: '3500', finalPrice: '2500', benefits: base },
+      { name: '3 Months', duration: 3, durationUnit: 'MONTHS', originalPrice: '7500', finalPrice: '5500', benefits: base },
+      { name: '6 Months', duration: 6, durationUnit: 'MONTHS', originalPrice: '10000', finalPrice: '8000', benefits: base },
       { name: '12 Months', duration: 12, durationUnit: 'MONTHS', originalPrice: '15000', finalPrice: '12000', isFeatured: true, benefits: [...base, 'Free Muscle House gym bag'] },
     ];
     for (const p of plans) await createPlan({ description: 'New Year Fitness Offer', registrationFee: '0', ...p }, adminId);

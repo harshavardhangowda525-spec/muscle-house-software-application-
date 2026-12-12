@@ -263,7 +263,7 @@ export async function generateMembershipPdf(membershipId: string, adminId?: stri
 
   sectionTitle(doc, 'Member details');
   const rows = customerRows(m.customer);
-  rows.push(['Registered', formatDate(m.createdAt.toISOString().slice(0, 10))]);
+  rows.push(['Purchase date', formatDate(m.createdAt.toISOString().slice(0, 10))]);
   if (m.guardianName) rows.push(['Guardian consent', `${m.guardianName} · +91 ${m.guardianPhone ?? ''} · ${formatDateTime(m.guardianConsentAt)}`]);
   kvGrid(doc, rows);
 

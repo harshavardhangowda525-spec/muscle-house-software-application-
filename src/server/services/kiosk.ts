@@ -18,6 +18,7 @@ export async function getKioskConfig() {
       contactPhone: s.contactPhone,
       membershipCardNote: s.membershipCardNote,
       offerTitle: s.offerTitle,
+      homeImageUrls: s.homeImages.map((n) => `/api/files/branding/${n}`),
       offerBanner: s.offerBanner,
     },
     formFields: s.formFields,

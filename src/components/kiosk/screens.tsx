@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { formatINR } from '@/lib/money';
 import { durationLabel, formatDate, todayISO, addDays, ageOn, isValidISODate } from '@/lib/dates';
 import { parseTerms } from '@/lib/terms-format';
@@ -7,12 +8,14 @@ import { isValidMobile } from '@/lib/phone';
 import { FIELD_LABELS, LEAD_SOURCES, type FieldKey } from '@/lib/settings-schema';
 import type { PlanDTO } from '@/lib/plan';
 import type { KioskConfig, Details, Guardian, EnquiryForm } from './types';
-import { BigButton, H1, Icon, OfferTicker, Screen, Segmented } from './ui';
+import { BigButton, H1, Icon, Screen, Segmented } from './ui';
 
 const GENDER_OPTIONS = [{ value: 'MALE' as const, label: 'Male' }, { value: 'FEMALE' as const, label: 'Female' }];
 export const genderLabel = (g: string) => (g === 'MALE' ? 'Male' : g === 'FEMALE' ? 'Female' : '—');
 
 // ------------------------------------------------------------------ Welcome
+type WelcomeAction = 'join' | 'enquiry' | 'returning';
+
 export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: KioskConfig; onJoin: () => void; onEnquire: () => void; onReturning: () => void }) {
   const b = cfg.branding;
   const words = b.welcomeHeadline.trim().split(/\s+/);
@@ -20,14 +23,22 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
   const first = words.slice(0, half).join(' ');
   const second = words.slice(half).join(' ');
   const from = cfg.plans.length ? Math.min(...cfg.plans.map((p) => p.breakdown.payableAmountPaise)) : null;
+  // The green highlight sits on "Join the gym" and slides to whichever option is pressed.
+  const [active, setActive] = useState<WelcomeAction>('join');
+  const [going, setGoing] = useState(false);
+  const pick = (id: WelcomeAction, run: () => void) => {
+    if (going) return;
+    setActive(id);
+    setGoing(true);
+    setTimeout(run, id === active ? 120 : 420);
+  };
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden">
-      {b.offerBanner && <OfferTicker text={b.offerBanner} />}
-      <Screen className="relative !min-h-0 flex-1 !py-7 md:!px-16">
-        <svg aria-hidden="true" viewBox="0 0 900 900" className="pointer-events-none absolute -right-80 -top-40 h-[900px] w-[900px] animate-[spin_60s_linear_infinite] text-accent opacity-[0.2]">
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden">
+      <HomeSlideshow urls={b.homeImageUrls} />
+      <Screen className="relative !min-h-0 flex-1 !py-8 md:!px-16">
+        <svg aria-hidden="true" viewBox="0 0 900 900" className="pointer-events-none absolute -right-80 -top-40 h-[900px] w-[900px] animate-[spin_60s_linear_infinite] text-accent opacity-[0.16]">
           <circle cx="450" cy="450" r="440" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 14" />
           <circle cx="450" cy="450" r="330" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <circle cx="450" cy="450" r="220" fill="none" stroke="#E8C46A" strokeWidth="1" strokeDasharray="2 10" />
         </svg>
         <header className="mh-rise relative flex items-center gap-4">
           {b.logoUrl ? (
@@ -38,32 +49,27 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
           )}
           <div>
             <div className="font-display text-[28px] font-extrabold uppercase tracking-wide">{b.gymName}</div>
-            {b.address && <div className="text-sm text-fog-500">{b.address}</div>}
+            {b.address && <div className="text-sm text-fog-400">{b.address}</div>}
           </div>
           {cfg.demoMode && <span className="ml-auto rounded-lg bg-[#2A2410] px-3 py-1.5 text-xs font-bold tracking-wider text-[#F2D36B]">DEMO MODE</span>}
         </header>
 
         <main className="relative grid flex-1 items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
           <section className="flex flex-col gap-6">
-            {b.offerTitle && (
-              <div className="mh-rise inline-flex items-center gap-2.5 self-start rounded-full border border-[#E8C46A]/45 bg-[#E8C46A]/[0.08] px-4 py-2 text-sm font-semibold tracking-[0.06em] text-[#E8C46A]" style={{ animationDelay: '.1s' }}>
-                <span className="h-2 w-2 rounded-full bg-[#E8C46A] shadow-[0_0_12px_#E8C46A]" />{b.offerTitle.toUpperCase()}
-              </div>
-            )}
-            <h1 className="mh-rise font-display text-[68px] font-extrabold uppercase leading-[0.9] md:text-[88px] xl:text-[100px]" style={{ animationDelay: '.2s' }}>
+            <h1 className="mh-rise font-display text-[68px] font-extrabold uppercase leading-[0.9] [text-shadow:0_4px_30px_rgba(0,0,0,.55)] md:text-[92px] xl:text-[104px]" style={{ animationDelay: '.15s' }}>
               {first}{second && <><br /><span className="text-accent [text-shadow:0_0_40px_rgb(var(--accent)/.35)]">{second}</span></>}
             </h1>
-            <p className="mh-rise max-w-[480px] text-xl leading-relaxed text-fog-400" style={{ animationDelay: '.3s' }}>
+            <p className="mh-rise max-w-[480px] text-xl leading-relaxed text-fog-200 [text-shadow:0_2px_16px_rgba(0,0,0,.6)]" style={{ animationDelay: '.25s' }}>
               {b.welcomeMessage}{from !== null ? ` Memberships from ${formatINR(from)}.` : ''}
             </p>
           </section>
           <nav aria-label="Choose an option" className="flex flex-col gap-4">
-            <ActionCard primary title="Join the gym" sub="Pick a plan, register & pay" icon="dumbbell" onClick={onJoin} delay={0.35} />
-            <ActionCard title="Enquiry" sub="Not ready yet? Tell us about your requirements" icon="chat" onClick={onEnquire} delay={0.45} />
-            <ActionCard title="Already enquired?" sub="Continue with your mobile number" icon="history" onClick={onReturning} delay={0.55} />
+            <ActionCard id="join" active={active} title="Join the gym" sub="Pick a plan, register & pay" icon="dumbbell" onClick={() => pick('join', onJoin)} delay={0.3} />
+            <ActionCard id="enquiry" active={active} title="Enquiry" sub="Not ready yet? Tell us about your requirements" icon="chat" onClick={() => pick('enquiry', onEnquire)} delay={0.4} />
+            <ActionCard id="returning" active={active} title="Already enquired?" sub="Continue with your mobile number" icon="history" onClick={() => pick('returning', onReturning)} delay={0.5} />
           </nav>
         </main>
-        <footer className="relative flex items-center justify-between text-[13px] text-fog-600">
+        <footer className="relative flex items-center justify-between text-[13px] text-fog-500">
           <span>Need help? Please ask at reception.</span>
           <span>Powered by Infinity Web &amp; Apps</span>
         </footer>
@@ -72,17 +78,46 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
   );
 }
 
-function ActionCard({ title, sub, icon, onClick, primary, delay }: { title: string; sub: string; icon: string; onClick: () => void; primary?: boolean; delay: number }) {
+/** Slow cross-fading photo backdrop (uploaded in Admin → Settings), darkened so text stays readable. */
+function HomeSlideshow({ urls }: { urls: string[] }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (urls.length < 2) return;
+    const t = setInterval(() => setI((v) => (v + 1) % urls.length), 7000);
+    return () => clearInterval(t);
+  }, [urls.length]);
+  if (!urls.length) return null;
   return (
-    <button type="button" onClick={onClick} style={{ animationDelay: `${delay}s` }}
-      className={`mh-rise mh-card relative flex items-center gap-6 overflow-hidden rounded-[26px] px-8 py-7 text-left ${primary ? 'bg-accent text-ink-950 shadow-[0_20px_60px_-20px_rgb(var(--accent)/.55)]' : 'border border-ink-700 bg-ink-850/80 backdrop-blur-sm'}`}>
-      {primary && <span className="mh-shine-sweep" aria-hidden="true" />}
-      <Icon name={icon} className={`relative h-11 w-11 flex-none ${primary ? '' : 'text-accent'}`} stroke={2} />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+      <AnimatePresence>
+        <motion.div key={urls[i]} className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url("${urls[i]}")` }}
+          initial={{ opacity: 0, scale: 1.12 }} animate={{ opacity: 1, scale: 1.02 }} exit={{ opacity: 0 }}
+          transition={{ opacity: { duration: 1.6 }, scale: { duration: 9, ease: 'linear' } }} />
+      </AnimatePresence>
+      <div className="absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/75 to-ink-950/45" />
+      <div className="absolute inset-0 bg-gradient-to-t from-ink-950/90 via-transparent to-ink-950/60" />
+    </div>
+  );
+}
+
+function ActionCard({ id, active, title, sub, icon, onClick, delay }: { id: WelcomeAction; active: WelcomeAction; title: string; sub: string; icon: string; onClick: () => void; delay: number }) {
+  const on = active === id;
+  return (
+    <button type="button" data-active={on} onClick={onClick} style={{ animationDelay: `${delay}s` }}
+      className={`mh-rise mh-card relative flex items-center gap-6 overflow-hidden rounded-[26px] border px-8 py-7 text-left transition-colors duration-300 ${on ? 'border-transparent text-ink-950' : 'border-ink-700 bg-ink-850/75 text-fog-100 backdrop-blur-md'}`}>
+      {on && (
+        <motion.span layoutId="mh-welcome-active" aria-hidden="true" transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+          className="absolute inset-0 rounded-[26px] bg-accent shadow-[0_20px_60px_-20px_rgb(var(--accent)/.6)]">
+          <span className="mh-shine-sweep" />
+        </motion.span>
+      )}
+      <Icon name={icon} className={`relative h-11 w-11 flex-none ${on ? '' : 'text-accent'}`} stroke={2} />
       <span className="relative flex flex-1 flex-col gap-1">
-        <span className={`font-display uppercase leading-none ${primary ? 'text-[38px] font-extrabold' : 'text-[34px] font-bold'}`}>{title}</span>
-        <span className={`text-base ${primary ? 'font-semibold' : 'text-fog-500'}`}>{sub}</span>
+        <span className={`font-display uppercase leading-none ${on ? 'text-[38px] font-extrabold' : 'text-[34px] font-bold'}`}>{title}</span>
+        <span className={`text-base ${on ? 'font-semibold' : 'text-fog-400'}`}>{sub}</span>
       </span>
-      <Icon name="next" className={`relative h-8 w-8 flex-none ${primary ? 'mh-nudge' : 'text-fog-500'}`} stroke={2.5} />
+      <Icon name="next" className={`relative h-8 w-8 flex-none ${on ? 'mh-nudge' : 'text-fog-500'}`} stroke={2.5} />
     </button>
   );
 }
@@ -330,6 +365,11 @@ export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate,
         {f.address.enabled && <KField id="address" label={label('address')} optional={!f.address.required} value={details.address} onChange={set('address')} error={errors.address} placeholder="Area, city" autoComplete="street-address" compact />}
         {f.preferredStartDate.enabled && <KField id="start" label={label('preferredStartDate')} optional={!f.preferredStartDate.required} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} compact />}
         {f.gender.enabled && <Segmented id="gender" label={label('gender')} value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} error={errors.gender} />}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[15px] font-semibold">Purchase date</span>
+          <div className="flex h-14 items-center gap-2.5 rounded-[14px] border border-dashed border-ink-700 px-4 text-lg text-fog-300"><Icon name="clock" className="h-5 w-5 text-fog-500" />{formatDate(today)}</div>
+          <span className="text-xs text-fog-600">Today’s date — filled in automatically</span>
+        </div>
       </div>
       {anyEmergency && (
         <fieldset className="mh-rise flex flex-col gap-3 rounded-[20px] border border-ink-700 bg-ink-850/70 px-5 pb-5 pt-4" style={{ animationDelay: '.2s' }}>
@@ -338,7 +378,7 @@ export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate,
           <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-3">
             {f.emergencyContactName.enabled && <KField id="ecName" label={'Name' + (f.emergencyContactName.required ? ' *' : '')} optional={!f.emergencyContactName.required} value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} compact />}
             {f.emergencyContactPhone.enabled && <KField id="ecPhone" label={'Mobile number' + (f.emergencyContactPhone.required ? ' *' : '')} optional={!f.emergencyContactPhone.required} value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(v.replace(/[^\d ]/g, '').slice(0, 11))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" compact />}
-            {f.emergencyContactRelation.enabled && <KField id="ecRel" label={'Relationship' + (f.emergencyContactRelation.required ? ' *' : '')} optional={!f.emergencyContactRelation.required} value={details.emergencyContactRelation} onChange={set('emergencyContactRelation')} error={errors.emergencyContactRelation} placeholder="e.g. Spouse, Parent" compact />}
+            {f.emergencyContactRelation.enabled && <RelationField required={f.emergencyContactRelation.required} value={details.emergencyContactRelation} onChange={set('emergencyContactRelation')} error={errors.emergencyContactRelation} />}
           </div>
         </fieldset>
       )}
@@ -356,6 +396,35 @@ export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate,
           {errors.guardianConsent && <span className="text-[15px] text-[#F59A8F] md:col-span-2">{errors.guardianConsent}</span>}
         </fieldset>
       )}
+    </div>
+  );
+}
+
+export const RELATIONSHIPS = ['Spouse', 'Parent', 'Sibling', 'Child', 'Friend'] as const;
+
+/** Relationship picker with an "Other" option that lets the customer type their own. */
+function RelationField({ value, onChange, error, required }: { value: string; onChange: (v: string) => void; error?: string; required: boolean }) {
+  const known = (RELATIONSHIPS as readonly string[]).includes(value);
+  const [other, setOther] = useState(!!value && !known);
+  const selectValue = other ? 'Other' : value;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="ecRel" className="text-[15px] font-semibold">Relationship{required ? ' *' : ''}{!required && <span className="font-medium text-fog-600"> (optional)</span>}</label>
+      <div className={`relative h-14 rounded-[14px] bg-ink-850 ${error ? 'border-2 border-[#F0786A]' : 'border border-ink-700 focus-within:border-2 focus-within:border-accent'}`}>
+        <select id="ecRel" value={selectValue} onChange={(e) => {
+          if (e.target.value === 'Other') { setOther(true); onChange(''); } else { setOther(false); onChange(e.target.value); }
+        }} className="h-full w-full appearance-none bg-transparent pl-4 pr-12 text-lg text-fog-100 outline-none">
+          <option value="" className="bg-ink-850">Choose…</option>
+          {RELATIONSHIPS.map((r) => <option key={r} value={r} className="bg-ink-850">{r}</option>)}
+          <option value="Other" className="bg-ink-850">Other</option>
+        </select>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute right-4 top-4 h-6 w-6 text-fog-500" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      </div>
+      {other && (
+        <input aria-label="Type the relationship" autoFocus value={value} onChange={(e) => onChange(e.target.value.slice(0, 40))} placeholder="Type the relationship, e.g. Cousin"
+          className="h-12 rounded-[12px] border border-ink-700 bg-ink-850 px-4 text-lg text-fog-100 outline-none focus:border-2 focus:border-accent" />
+      )}
+      {error && <span className="text-sm text-[#F59A8F]">{error}</span>}
     </div>
   );
 }
@@ -418,6 +487,7 @@ export function joinReviewRows(cfg: KioskConfig, d: Details, startDate: string, 
   const f = cfg.formFields;
   const rows: [string, string][] = [['Full name', d.fullName], ['Mobile', '+91 ' + d.phone]];
   if (f.gender.enabled && d.gender) rows.push(['Gender', genderLabel(d.gender)]);
+  rows.push(['Purchase date', formatDate(todayISO())]);
   if (f.preferredStartDate.enabled) rows.push(['Preferred start date', formatDate(startDate || todayISO())]);
   // Optional fields are listed only when filled in.
   if (f.email.enabled && d.email) rows.push(['Email', d.email]);

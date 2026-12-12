@@ -30,13 +30,17 @@ const pageErrors = [];
 k.on('pageerror', (e) => pageErrors.push(e.message));
 const enquiryPhone = phone();
 
-await step('Welcome: offer banner, three actions, footer', async () => {
+await step('Welcome: no offer, photo background, three actions, sliding highlight, footer', async () => {
   await k.goto(BASE + '/kiosk');
+  if (await k.getByText(/New Year Fitness Offer/i).count()) throw new Error('Offer still shown on the home screen');
+  if (!(await k.locator('[style*="/api/files/branding/"]').count())) throw new Error('No home background photo');
   await visible(k.getByRole('button', { name: /Join the gym/i }), 'join');
   await visible(k.getByRole('button', { name: /^Enquiry/i }), 'enquiry');
   await visible(k.getByRole('button', { name: /Already enquired/i }), 'returning');
   await visible(k.getByText('Powered by Infinity Web & Apps'), 'footer');
   await shot(k, '01-welcome.png');
+  const joinBox = await k.getByRole('button', { name: /Join the gym/i }).getAttribute('data-active');
+  if (joinBox !== 'true') throw new Error('Join is not highlighted by default');
 });
 
 await step('Enquiry: plans with PT add-on → requirement form (validation) → check details → thank-you, no terms', async () => {
@@ -132,9 +136,12 @@ await step('New member: plan → details → terms → UPI pop-up with QR → I 
   await k.getByLabel(/^Mobile number/).first().fill(phone());
   await k.getByRole('radio', { name: 'Male', exact: true }).click();
   await k.locator('#ecName').fill('Kavya New');
-  await k.locator('#ecRel').fill('Spouse');
+  await k.locator('#ecRel').selectOption('Other');
+  await k.getByLabel('Type the relationship').fill('Cousin');
+  await visible(k.getByText('Purchase date'), 'purchase date');
   await shot(k, '14-join-details.png');
   await k.getByRole('button', { name: /Continue to check details/ }).click();
+  await visible(k.getByText('Cousin'), 'other relationship in review');
   await k.getByRole('button', { name: /Looks good/ }).click();
   await k.getByRole('checkbox').check();
   await k.getByRole('button', { name: 'Accept' }).click();

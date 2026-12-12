@@ -38,6 +38,14 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
     }
   }
 
+  async function homeImage(file: File | null, removeName?: string) {
+    const fd = new FormData();
+    fd.append('target', 'home-image');
+    if (removeName) { fd.append('remove', '1'); fd.append('name', removeName); } else if (file) fd.append('file', file); else return;
+    const r = await up.run(() => api<{ homeImages: string[] }>('/api/admin/settings/upload', { form: fd }));
+    if (r) set('homeImages', r.homeImages);
+  }
+
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); f.run(() => api('/api/admin/settings', { method: 'PUT', body: s })); }}>
       <Section title="Gym branding" sub="Shown on the kiosk, the admin dashboard and every PDF. Nothing here is hard-coded.">
@@ -55,7 +63,7 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
           <F label="PDF footer note (e.g. GSTIN, registered name)"><input className="field h-11" value={s.pdfFooterNote} onChange={(e) => set('pdfFooterNote', e.target.value)} maxLength={300} /></F>
           <F label="Offer title (shown on the welcome and plans screens)" hint="e.g. New Year Fitness Offer. Leave blank when no offer is running."><input className="field h-11" value={s.offerTitle} onChange={(e) => set('offerTitle', e.target.value)} maxLength={60} /></F>
           <F label="WhatsApp number for references" hint="With country code, e.g. 919845012345. Customers can scan a QR to save their reference in a chat with this number."><input className="field h-11" value={s.whatsappNumber} onChange={(e) => set('whatsappNumber', e.target.value)} maxLength={20} /></F>
-          <F label="Scrolling offer banner" wide hint="Separate items with •  e.g. New Year Fitness Offer • Save up to ₹3,000 • Free gym bag on 12 months. Leave blank to hide."><input className="field h-11" value={s.offerBanner} onChange={(e) => set('offerBanner', e.target.value)} maxLength={300} /></F>
+
         </div>
         <div className="flex flex-wrap items-center gap-4 border-t border-ink-750 pt-4">
           {s.logoFile
@@ -64,6 +72,19 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
             : <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-ink-600 text-xs text-fog-600">No logo</div>}
           <label className="btn-secondary h-10 cursor-pointer px-4 text-sm">Upload logo (PNG/JPEG)<input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => upload('logo', e.target.files?.[0] ?? null)} /></label>
           {s.logoFile && <button type="button" className="btn-ghost h-10 px-4 text-sm" onClick={() => upload('logo', null, true)}>Remove logo</button>}
+        </div>
+        <div className="flex flex-col gap-3 border-t border-ink-750 pt-4">
+          <div><span className="label">Home screen background photos</span><p className="mt-1 text-xs text-fog-600">They cross-fade slowly behind the welcome screen (darkened so text stays readable). Landscape photos of the gym work best. Up to 8.</p></div>
+          <div className="flex flex-wrap items-center gap-3">
+            {s.homeImages.map((n) => (
+              <div key={n} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/files/branding/${n}`} alt="Home background" className="h-24 w-40 rounded-xl object-cover" />
+                <button type="button" onClick={() => homeImage(null, n)} className="absolute right-1.5 top-1.5 rounded-lg bg-black/70 px-2 py-1 text-xs font-semibold" aria-label="Remove photo">Remove</button>
+              </div>
+            ))}
+            {s.homeImages.length < 8 && <label className="btn-secondary h-10 cursor-pointer px-4 text-sm">Add photo (PNG/JPEG)<input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => homeImage(e.target.files?.[0] ?? null)} /></label>}
+          </div>
         </div>
         <FormError error={up.error} />
       </Section>

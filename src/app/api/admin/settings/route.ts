@@ -12,6 +12,7 @@ export const PUT = adminRoute('OWNER', async (req, admin) => {
   const incoming = settingsSchema.parse(await readJson(req));
   // File references and demo flag can only be changed by their dedicated actions.
   incoming.logoFile = current.logoFile;
+  incoming.homeImages = current.homeImages;
   incoming.payment.merchantQrFile = current.payment.merchantQrFile;
   incoming.demoMode = current.demoMode;
   if (incoming.payment.mode === 'UPI_ID' && (incoming.payment.upiId || incoming.payment.payeeName)) {
