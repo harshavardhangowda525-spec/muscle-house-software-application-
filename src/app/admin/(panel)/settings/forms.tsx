@@ -38,6 +38,14 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
     }
   }
 
+  async function homeImage(file: File | null, removeName?: string) {
+    const fd = new FormData();
+    fd.append('target', 'home-image');
+    if (removeName) { fd.append('remove', '1'); fd.append('name', removeName); } else if (file) fd.append('file', file); else return;
+    const r = await up.run(() => api<{ homeImages: string[] }>('/api/admin/settings/upload', { form: fd }));
+    if (r) set('homeImages', r.homeImages);
+  }
+
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); f.run(() => api('/api/admin/settings', { method: 'PUT', body: s })); }}>
       <Section title="Gym branding" sub="Shown on the kiosk, the admin dashboard and every PDF. Nothing here is hard-coded.">
@@ -52,9 +60,10 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
           <F label="Contact email"><input className="field h-11" value={s.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} maxLength={120} /></F>
           <F label="Gym address" wide><input className="field h-11" value={s.address} onChange={(e) => set('address', e.target.value)} maxLength={300} /></F>
           <F label="Membership card note (under the plan heading)"><input className="field h-11" value={s.membershipCardNote} onChange={(e) => set('membershipCardNote', e.target.value)} maxLength={160} /></F>
-          <F label="Offer title on the kiosk" hint="e.g. New Year Fitness Offer. Leave blank to hide the offer banner and ticker."><input className="field h-11" value={s.promo.title} onChange={(e) => set('promo', { ...s.promo, title: e.target.value })} maxLength={60} /></F>
-          <F label="Offer tagline" hint="One line under the offer title."><input className="field h-11" value={s.promo.tagline} onChange={(e) => set('promo', { ...s.promo, tagline: e.target.value })} maxLength={200} /></F>
           <F label="PDF footer note (e.g. GSTIN, registered name)"><input className="field h-11" value={s.pdfFooterNote} onChange={(e) => set('pdfFooterNote', e.target.value)} maxLength={300} /></F>
+          <F label="Offer title (shown on the welcome and plans screens)" hint="e.g. New Year Fitness Offer. Leave blank when no offer is running."><input className="field h-11" value={s.offerTitle} onChange={(e) => set('offerTitle', e.target.value)} maxLength={60} /></F>
+          <F label="WhatsApp number for references" hint="With country code, e.g. 919845012345. Customers can scan a QR to save their reference in a chat with this number."><input className="field h-11" value={s.whatsappNumber} onChange={(e) => set('whatsappNumber', e.target.value)} maxLength={20} /></F>
+
         </div>
         <div className="flex flex-wrap items-center gap-4 border-t border-ink-750 pt-4">
           {s.logoFile
@@ -63,6 +72,19 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
             : <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-ink-600 text-xs text-fog-600">No logo</div>}
           <label className="btn-secondary h-10 cursor-pointer px-4 text-sm">Upload logo (PNG/JPEG)<input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => upload('logo', e.target.files?.[0] ?? null)} /></label>
           {s.logoFile && <button type="button" className="btn-ghost h-10 px-4 text-sm" onClick={() => upload('logo', null, true)}>Remove logo</button>}
+        </div>
+        <div className="flex flex-col gap-3 border-t border-ink-750 pt-4">
+          <div><span className="label">Home screen background photos</span><p className="mt-1 text-xs text-fog-600">They cross-fade slowly behind the welcome screen (darkened so text stays readable). Landscape photos of the gym work best. Up to 8.</p></div>
+          <div className="flex flex-wrap items-center gap-3">
+            {s.homeImages.map((n) => (
+              <div key={n} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/files/branding/${n}`} alt="Home background" className="h-24 w-40 rounded-xl object-cover" />
+                <button type="button" onClick={() => homeImage(null, n)} className="absolute right-1.5 top-1.5 rounded-lg bg-black/70 px-2 py-1 text-xs font-semibold" aria-label="Remove photo">Remove</button>
+              </div>
+            ))}
+            {s.homeImages.length < 8 && <label className="btn-secondary h-10 cursor-pointer px-4 text-sm">Add photo (PNG/JPEG)<input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => homeImage(e.target.files?.[0] ?? null)} /></label>}
+          </div>
         </div>
         <FormError error={up.error} />
       </Section>
@@ -120,16 +142,11 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
 
       <Section title="Kiosk behaviour">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <F label="Reset after inactivity (seconds)"><input type="number" min={30} max={900} className="field h-11" value={s.kiosk.inactivitySeconds} onChange={(e) => set('kiosk', { ...s.kiosk, inactivitySeconds: Number(e.target.value) })} /></F>
+          <F label="Reset after inactivity (seconds, including the warning)"><input type="number" min={30} max={900} className="field h-11" value={s.kiosk.inactivitySeconds} onChange={(e) => set('kiosk', { ...s.kiosk, inactivitySeconds: Number(e.target.value) })} /></F>
           <F label="Warning shown for (seconds)"><input type="number" min={5} max={60} className="field h-11" value={s.kiosk.warningSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, warningSeconds: Number(e.target.value) })} /></F>
           <F label="Return to welcome after finishing (seconds)"><input type="number" min={10} max={300} className="field h-11" value={s.kiosk.completionResetSeconds} onChange={(e) => set('kiosk', { ...s.kiosk, completionResetSeconds: Number(e.target.value) })} /></F>
         </div>
-        <F label="“How did you hear about us?” options on the enquiry form" hint="One option per line, up to 20.">
-          <textarea className="field min-h-[140px] py-2.5" value={s.enquiry.leadSources.join('\n')}
-            onChange={(e) => set('enquiry', { ...s.enquiry, leadSources: e.target.value.split('\n').map((x) => x.slice(0, 40)).filter((x, i, a) => x.trim() || i === a.length - 1).slice(0, 20) })}
-            onBlur={() => set('enquiry', { ...s.enquiry, leadSources: s.enquiry.leadSources.map((x) => x.trim()).filter(Boolean) })} />
-        </F>
-        <Toggle label="Pause kiosk enquiries until official terms are published (once terms are published, every enquiry and registration must accept them)" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { ...s.enquiry, requireTermsAcceptance: v })} />
+        <p className="text-xs text-fog-500">The “Still there?” warning appears after {Math.max(0, s.kiosk.inactivitySeconds - s.kiosk.warningSeconds)} seconds without a touch, then counts down {s.kiosk.warningSeconds} seconds. Enquiries never ask for terms; only joining the gym does.</p>
       </Section>
 
       <Section title="Minors" sub="Only enable if the gym accepts members under the age below. Date of birth must be shown on the form for age checks to work.">

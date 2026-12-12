@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { customerRows } from '@/lib/customer-view';
 import { pageAdmin } from '@/server/page-auth';
 import { getCustomerWithHistory } from '@/server/services/customers';
 import { ENQUIRY_STATUS_LABEL, MEMBERSHIP_STATUS_LABEL } from '@/lib/labels';
@@ -25,7 +24,7 @@ export default async function CustomerPage({ params }: { params: { id: string } 
         </Card>
       )}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="Details"><KV rows={customerRows(c)} /></Card>
+        <Card title="Details"><KV rows={[['Mobile', '+91 ' + c.phone], ['Email', c.email], ['Date of birth', c.dateOfBirth ? formatDate(c.dateOfBirth) : null], ['Emergency contact', [c.emergencyContactName, c.emergencyContactPhone].filter(Boolean).join(' · ') || null], ['Address', c.address]]} /></Card>
         <Card title="Terms acceptances">{c.termsAcceptances.length ? <KV rows={c.termsAcceptances.map((a) => [`v${a.termsVersion.version} · ${a.context.toLowerCase()}`, `${formatDateTime(a.acceptedAt)} · ${a.acceptanceStatus.toLowerCase()}`] as [string, string])} /> : <p className="text-sm text-fog-500">None</p>}</Card>
         <Card title="Enquiries">{c.enquiries.map((e) => <Link key={e.id} href={`/admin/enquiries/${e.id}`} className="flex justify-between rounded-xl border border-ink-750 px-4 py-3"><span>{e.enquiryReference}</span><Pill status={e.status} label={ENQUIRY_STATUS_LABEL[e.status]} /></Link>)}{!c.enquiries.length && <p className="text-sm text-fog-500">None</p>}</Card>
         <Card title="Registrations">{c.memberships.map((m) => <Link key={m.id} href={`/admin/members/${m.id}`} className="flex justify-between rounded-xl border border-ink-750 px-4 py-3"><span>{m.membershipReference}</span><Pill status={m.membershipStatus} label={MEMBERSHIP_STATUS_LABEL[m.membershipStatus]} /></Link>)}{!c.memberships.length && <p className="text-sm text-fog-500">None</p>}</Card>

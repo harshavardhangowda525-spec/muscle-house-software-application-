@@ -1,414 +1,328 @@
 'use client';
-import { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { formatINR } from '@/lib/money';
 import { durationLabel, formatDate, todayISO, addDays, ageOn, isValidISODate } from '@/lib/dates';
 import { parseTerms } from '@/lib/terms-format';
 import { isValidMobile } from '@/lib/phone';
-import { FIELD_LABELS, GENDERS, type FieldKey } from '@/lib/settings-schema';
+import { FIELD_LABELS, LEAD_SOURCES, type FieldKey } from '@/lib/settings-schema';
 import type { PlanDTO } from '@/lib/plan';
-import { isPT, type KioskConfig, type Details, type Guardian, type Gender, type Requirement } from './types';
-import { BigButton, CountUp, Eyebrow, H1, Icon, Screen, Segmented, rise, stagger } from './ui';
+import type { KioskConfig, Details, Guardian, EnquiryForm } from './types';
+import { BigButton, H1, Icon, Screen, Segmented } from './ui';
 
-const GENDER_OPTIONS = GENDERS.map((g) => ({ value: g.value as Gender, label: g.label }));
+const GENDER_OPTIONS = [{ value: 'MALE' as const, label: 'Male' }, { value: 'FEMALE' as const, label: 'Female' }];
+export const genderLabel = (g: string) => (g === 'MALE' ? 'Male' : g === 'FEMALE' ? 'Female' : '—');
 
-// ------------------------------------------------------------------ Shared bits
+// ------------------------------------------------------------------ Welcome
+type WelcomeAction = 'join' | 'enquiry' | 'returning';
+
+export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: KioskConfig; onJoin: () => void; onEnquire: () => void; onReturning: () => void }) {
+  const b = cfg.branding;
+  const words = b.welcomeHeadline.trim().split(/\s+/);
+  const half = Math.ceil(words.length / 2);
+  const first = words.slice(0, half).join(' ');
+  const second = words.slice(half).join(' ');
+  const from = cfg.plans.length ? Math.min(...cfg.plans.map((p) => p.breakdown.payableAmountPaise)) : null;
+  // The green highlight sits on "Join the gym" and slides to whichever option is pressed.
+  const [active, setActive] = useState<WelcomeAction>('join');
+  const [going, setGoing] = useState(false);
+  const pick = (id: WelcomeAction, run: () => void) => {
+    if (going) return;
+    setActive(id);
+    setGoing(true);
+    setTimeout(run, id === active ? 120 : 420);
+  };
+  return (
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden">
+      <HomeSlideshow urls={b.homeImageUrls} />
+      <Screen className="relative !min-h-0 flex-1 !py-8 md:!px-16">
+        <svg aria-hidden="true" viewBox="0 0 900 900" className="pointer-events-none absolute -right-80 -top-40 h-[900px] w-[900px] animate-[spin_60s_linear_infinite] text-accent opacity-[0.16]">
+          <circle cx="450" cy="450" r="440" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="4 14" />
+          <circle cx="450" cy="450" r="330" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+        <header className="mh-rise relative flex items-center gap-4">
+          {b.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={b.logoUrl} alt="" className="h-14 w-14 rounded-2xl object-contain" />
+          ) : (
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent font-display text-[28px] font-extrabold text-ink-950 shadow-[0_0_40px_rgb(var(--accent)/.35)]">{initials(b.gymName)}</div>
+          )}
+          <div>
+            <div className="font-display text-[28px] font-extrabold uppercase tracking-wide">{b.gymName}</div>
+            {b.address && <div className="text-sm text-fog-400">{b.address}</div>}
+          </div>
+          {cfg.demoMode && <span className="ml-auto rounded-lg bg-[#2A2410] px-3 py-1.5 text-xs font-bold tracking-wider text-[#F2D36B]">DEMO MODE</span>}
+        </header>
+
+        <main className="relative grid flex-1 items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
+          <section className="flex flex-col gap-6">
+            <h1 className="mh-rise font-display text-[68px] font-extrabold uppercase leading-[0.9] [text-shadow:0_4px_30px_rgba(0,0,0,.55)] md:text-[92px] xl:text-[104px]" style={{ animationDelay: '.15s' }}>
+              {first}{second && <><br /><span className="text-accent [text-shadow:0_0_40px_rgb(var(--accent)/.35)]">{second}</span></>}
+            </h1>
+            <p className="mh-rise max-w-[480px] text-xl leading-relaxed text-fog-200 [text-shadow:0_2px_16px_rgba(0,0,0,.6)]" style={{ animationDelay: '.25s' }}>
+              {b.welcomeMessage}{from !== null ? ` Memberships from ${formatINR(from)}.` : ''}
+            </p>
+          </section>
+          <nav aria-label="Choose an option" className="flex flex-col gap-4">
+            <ActionCard id="join" active={active} title="Join the gym" sub="Pick a plan, register & pay" icon="dumbbell" onClick={() => pick('join', onJoin)} delay={0.3} />
+            <ActionCard id="enquiry" active={active} title="Enquiry" sub="Not ready yet? Tell us about your requirements" icon="chat" onClick={() => pick('enquiry', onEnquire)} delay={0.4} />
+            <ActionCard id="returning" active={active} title="Already enquired?" sub="Continue with your mobile number" icon="history" onClick={() => pick('returning', onReturning)} delay={0.5} />
+          </nav>
+        </main>
+        <footer className="relative flex items-center justify-between text-[13px] text-fog-500">
+          <span>Need help? Please ask at reception.</span>
+          <span>Powered by Infinity Web &amp; Apps</span>
+        </footer>
+      </Screen>
+    </div>
+  );
+}
+
+/** Slow cross-fading photo backdrop (uploaded in Admin → Settings), darkened so text stays readable. */
+function HomeSlideshow({ urls }: { urls: string[] }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (urls.length < 2) return;
+    const t = setInterval(() => setI((v) => (v + 1) % urls.length), 7000);
+    return () => clearInterval(t);
+  }, [urls.length]);
+  if (!urls.length) return null;
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+      <AnimatePresence>
+        <motion.div key={urls[i]} className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url("${urls[i]}")` }}
+          initial={{ opacity: 0, scale: 1.12 }} animate={{ opacity: 1, scale: 1.02 }} exit={{ opacity: 0 }}
+          transition={{ opacity: { duration: 1.6 }, scale: { duration: 9, ease: 'linear' } }} />
+      </AnimatePresence>
+      <div className="absolute inset-0 bg-gradient-to-r from-ink-950/95 via-ink-950/75 to-ink-950/45" />
+      <div className="absolute inset-0 bg-gradient-to-t from-ink-950/90 via-transparent to-ink-950/60" />
+    </div>
+  );
+}
+
+function ActionCard({ id, active, title, sub, icon, onClick, delay }: { id: WelcomeAction; active: WelcomeAction; title: string; sub: string; icon: string; onClick: () => void; delay: number }) {
+  const on = active === id;
+  return (
+    <button type="button" data-active={on} onClick={onClick} style={{ animationDelay: `${delay}s` }}
+      className={`mh-rise mh-card relative flex items-center gap-6 overflow-hidden rounded-[26px] border px-8 py-7 text-left transition-colors duration-300 ${on ? 'border-transparent text-ink-950' : 'border-ink-700 bg-ink-850/75 text-fog-100 backdrop-blur-md'}`}>
+      {on && (
+        <motion.span layoutId="mh-welcome-active" aria-hidden="true" transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+          className="absolute inset-0 rounded-[26px] bg-accent shadow-[0_20px_60px_-20px_rgb(var(--accent)/.6)]">
+          <span className="mh-shine-sweep" />
+        </motion.span>
+      )}
+      <Icon name={icon} className={`relative h-11 w-11 flex-none ${on ? '' : 'text-accent'}`} stroke={2} />
+      <span className="relative flex flex-1 flex-col gap-1">
+        <span className={`font-display uppercase leading-none ${on ? 'text-[38px] font-extrabold' : 'text-[34px] font-bold'}`}>{title}</span>
+        <span className={`text-base ${on ? 'font-semibold' : 'text-fog-400'}`}>{sub}</span>
+      </span>
+      <Icon name="next" className={`relative h-8 w-8 flex-none ${on ? 'mh-nudge' : 'text-fog-500'}`} stroke={2.5} />
+    </button>
+  );
+}
+
 export function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || 'G';
 }
 
-function Logo({ cfg, size = 'h-14 w-14 text-[26px]' }: { cfg: KioskConfig; size?: string }) {
-  const b = cfg.branding;
-  // eslint-disable-next-line @next/next/no-img-element
-  if (b.logoUrl) return <img src={b.logoUrl} alt="" className={`${size} rounded-[16px] object-contain`} />;
-  return <div className={`flex ${size} flex-none items-center justify-center rounded-[16px] bg-accent font-display font-extrabold text-ink-950 shadow-[0_0_40px_rgb(var(--accent)/0.35)]`}>{initials(b.gymName)}</div>;
-}
-
-/** "12 MONTHS" style split for the big number on plan cards. */
-function durationParts(p: PlanDTO): { n: string; unit: string } {
-  const n = p.durationUnit === 'YEARS' ? p.duration * 12 : p.duration;
-  const unit = p.durationUnit === 'YEARS' ? 'MONTH' : p.durationUnit.slice(0, -1);
-  return { n: String(n), unit: n === 1 ? unit : unit + 'S' };
-}
-
-function perMonthText(p: PlanDTO): string {
-  const pay = p.breakdown.payableAmountPaise;
-  const months = p.durationUnit === 'MONTHS' ? p.duration : p.durationUnit === 'YEARS' ? p.duration * 12 : 0;
-  if (months > 1) return `≈ ${formatINR(Math.round(pay / months / 100) * 100)} / month`;
-  if (isPT(p) && p.sessions) return `≈ ${formatINR(Math.round(pay / p.sessions / 100) * 100)} / session`;
-  return 'Billed once';
-}
-
-const wasPaise = (p: PlanDTO) => {
-  const b = p.breakdown;
-  return b.basePricePaise + b.registrationFeePaise + Math.round(((b.basePricePaise + b.registrationFeePaise) * p.taxBasisPoints) / 10000);
-};
-const isGift = (s: string) => /\b(free|complimentary|gift)\b/i.test(s);
-const planItems = (p: PlanDTO) => [...p.benefits, ...p.facilities, ...p.services];
-
-export function offerFacts(cfg: KioskConfig) {
-  const members = cfg.plans.filter((p) => !isPT(p));
-  const pt = cfg.plans.filter(isPT);
-  const minPrice = members.length ? Math.min(...members.map((p) => p.breakdown.payableAmountPaise)) : null;
-  const maxSave = Math.max(0, ...cfg.plans.map((p) => p.breakdown.discountPaise));
-  return { members, pt, minPrice, maxSave };
-}
-
-function Ticker({ cfg }: { cfg: KioskConfig }) {
-  const { members, pt, minPrice, maxSave } = offerFacts(cfg);
-  const items = [
-    cfg.branding.promoTitle,
-    maxSave > 0 ? `Save up to ${formatINR(maxSave)}` : '',
-    ...members.filter((p) => p.badge).map((p) => `${p.badge.replace(/^\+\s*/, '')} on ${durationLabel(p.duration, p.durationUnit).toLowerCase()} membership`),
-    minPrice ? `Memberships from ${formatINR(minPrice)}` : '',
-    ...pt.map((p) => `${p.name}${p.sessions ? ` · ${p.sessions} sessions` : ''} · ${formatINR(p.breakdown.payableAmountPaise)}`),
-  ].filter(Boolean).map((x) => x.toUpperCase());
-  if (!cfg.branding.promoTitle || items.length < 2) return null;
-  const row = items.flatMap((x, i) => [<span key={'t' + i}>{x}</span>, <span key={'s' + i} className="opacity-60">★</span>]);
-  return (
-    <div className="relative -mx-6 -mt-6 mb-1 flex h-11 items-center overflow-hidden bg-gradient-to-r from-gold-deep via-gold to-gold-deep text-gold-ink md:-mx-16 md:-mt-10" aria-hidden="true">
-      <div className="ticker-track gap-10 whitespace-nowrap pl-10 font-display text-xl font-extrabold tracking-[0.08em]">
-        <span className="flex gap-10">{row}</span><span className="flex gap-10">{row}</span>
-      </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Welcome
-export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: KioskConfig; onJoin: () => void; onEnquire: () => void; onReturning: () => void }) {
-  const b = cfg.branding;
-  const words = b.welcomeHeadline.trim().split(/\s+/);
-  const last = words.pop();
-  const { pt, minPrice, maxSave } = offerFacts(cfg);
-  const chips = [
-    minPrice ? { icon: 'dumbbell', text: `Memberships from ${formatINR(minPrice)}` } : null,
-    maxSave > 0 ? { icon: 'star', text: `Save up to ${formatINR(maxSave)}` } : null,
-    pt[0] ? { icon: 'whistle', text: `Personal training · ${formatINR(pt[0].breakdown.payableAmountPaise)}` } : null,
-  ].filter(Boolean) as { icon: string; text: string }[];
-  return (
-    <Screen className="relative overflow-hidden !py-10 md:!px-16">
-      <Ticker cfg={cfg} />
-      <motion.svg aria-hidden="true" viewBox="0 0 760 760" className="pointer-events-none absolute -right-60 top-6 h-[820px] w-[820px] text-gold opacity-[0.14]"
-        animate={{ rotate: 360 }} transition={{ duration: 120, repeat: Infinity, ease: 'linear' }}>
-        {[370, 290, 210].map((r, i) => <circle key={r} cx="380" cy="380" r={r} fill="none" stroke="currentColor" strokeWidth={i === 1 ? 1 : 2} strokeDasharray={i === 1 ? '4 14' : undefined} />)}
-        <circle cx="380" cy="10" r="8" fill="currentColor" />
-      </motion.svg>
-      <header className="relative flex items-center gap-4">
-        <Logo cfg={cfg} />
-        <div>
-          <div className="font-display text-[28px] font-extrabold uppercase leading-none tracking-[0.06em]">{b.gymName}</div>
-          {b.address && <div className="mt-1 text-sm text-fog-500">{b.address}</div>}
-        </div>
-        {cfg.demoMode && <span className="ml-auto rounded-lg bg-[#2A2410] px-3 py-1.5 text-xs font-bold tracking-wider text-[#F2D36B]">DEMO MODE</span>}
-      </header>
-
-      <main className="relative grid flex-1 items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
-        <motion.section variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-5">
-          <motion.div variants={rise} className="inline-flex items-center gap-2.5 self-start rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-sm text-fog-300">
-            <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" /></span>
-            Welcome — tap an option to begin
-          </motion.div>
-          {b.promoTitle && <motion.div variants={rise} className="gold-text font-display text-3xl font-extrabold uppercase tracking-[0.06em]">{b.promoTitle}</motion.div>}
-          <motion.h1 variants={rise} className="font-display text-[68px] font-extrabold uppercase leading-[0.9] md:text-[80px] xl:text-[92px]">
-            {words.join(' ')} {last && <span className="lime-text">{last}</span>}
-          </motion.h1>
-          {b.welcomeMessage && <motion.p variants={rise} className="max-w-[500px] text-xl leading-relaxed text-fog-400">{b.welcomeMessage}</motion.p>}
-          {chips.length > 0 && (
-            <motion.div variants={rise} className="flex flex-wrap gap-2.5">
-              {chips.map((c) => (
-                <span key={c.text} className="glass inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-semibold text-fog-200"><Icon name={c.icon} className="h-[18px] w-[18px] text-gold" />{c.text}</span>
-              ))}
-            </motion.div>
-          )}
-        </motion.section>
-        <motion.nav variants={stagger} initial="hidden" animate="show" aria-label="Choose an option" className="flex flex-col gap-4">
-          <ActionCard primary title="Join the gym" sub="Choose a plan and register in a few minutes" icon="dumbbell" onClick={onJoin} />
-          <ActionCard title="Enquiry" sub="Not ready yet? Tell us about your requirements" icon="chat" onClick={onEnquire} />
-          <ActionCard title="Already enquired?" sub="Continue with your mobile number or reference" icon="history" onClick={onReturning} />
-        </motion.nav>
-      </main>
-      <footer className="relative flex items-center justify-between text-[13px] text-fog-600">
-        <span>Need help? Please ask at reception{b.contactPhone ? ` · ${b.contactPhone}` : ''}.</span>
-        <span>Powered by Infinity Web &amp; Apps</span>
-      </footer>
-    </Screen>
-  );
-}
-
-function ActionCard({ title, sub, icon, onClick, primary }: { title: string; sub: string; icon: string; onClick: () => void; primary?: boolean }) {
-  return (
-    <motion.button type="button" onClick={onClick} variants={rise} whileTap={{ scale: 0.97 }} whileHover={{ x: 4 }}
-      className={`group relative flex items-center gap-6 overflow-hidden rounded-[28px] px-8 py-7 text-left ${primary ? 'sheen pulse-ring bg-accent text-ink-950 shadow-[0_24px_60px_-24px_rgb(var(--accent)/0.8)]' : 'glass'}`}>
-      <span className={`flex h-16 w-16 flex-none items-center justify-center rounded-2xl ${primary ? 'bg-ink-950/10' : 'bg-accent/10 text-accent'}`}><Icon name={icon} className="h-9 w-9" stroke={2} /></span>
-      <span className="flex flex-1 flex-col gap-1">
-        <span className={`font-display uppercase leading-none ${primary ? 'text-[42px] font-extrabold' : 'text-[34px] font-bold'}`}>{title}</span>
-        <span className={`text-base ${primary ? 'font-medium' : 'text-fog-500'}`}>{sub}</span>
-      </span>
-      <Icon name="next" className={`h-8 w-8 flex-none transition-transform group-active:translate-x-1 ${primary ? '' : 'text-fog-500'}`} stroke={2.5} />
-    </motion.button>
-  );
-}
-
-// ------------------------------------------------------------------ Plans (Gym membership plans + Personal training)
-export function PlansScreen({ cfg, mode, selectedId, ptInterested, onSelect, onTogglePT, onContinue, header, notice }: {
-  cfg: KioskConfig; mode: 'join' | 'enquiry' | 'continue'; selectedId: string | null; ptInterested: boolean;
-  onSelect: (p: PlanDTO | null) => void; onTogglePT: () => void; onContinue: () => void; header: React.ReactNode; notice?: React.ReactNode;
+// ------------------------------------------------------------------ Plans (+ optional personal training)
+export function PlansScreen({ cfg, mode, selectedId, ptId, onSelect, onTogglePt, onContinue, header, notice, error }: {
+  cfg: KioskConfig; mode: 'join' | 'enquiry' | 'continue'; selectedId: string | null; ptId: string | null;
+  onSelect: (p: PlanDTO) => void; onTogglePt: (p: PlanDTO) => void; onContinue: () => void; header: React.ReactNode; notice?: React.ReactNode; error?: string | null;
 }) {
-  const { members, pt } = offerFacts(cfg);
-  const enquiry = mode === 'enquiry';
-  const selected = cfg.plans.find((p) => p.id === selectedId) ?? null;
-  const cols = members.length >= 4 ? 'lg:grid-cols-4' : members.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2';
-  const summary = enquiry
-    ? [selected ? `${selected.name} · ${formatINR(selected.breakdown.payableAmountPaise)}` : 'No plan chosen yet', ptInterested ? 'Personal training' : ''].filter(Boolean).join('  +  ')
-    : selected ? `${selected.name} · ${formatINR(selected.breakdown.payableAmountPaise)}` : 'Tap a plan to select it';
+  const plans = cfg.plans;
+  const cols = plans.length >= 4 ? 'lg:grid-cols-4' : plans.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2';
+  const chosen = plans.find((p) => p.id === selectedId);
+  const pt = cfg.ptPlans.find((p) => p.id === ptId);
   return (
-    <Screen className="!pb-0">
+    <Screen className="!gap-5">
       {header}
-      <div className="flex flex-col items-center gap-2 text-center">
-        {cfg.branding.promoTitle ? (
-          <>
-            <motion.h1 initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.6 }} className="gold-text font-display text-[56px] font-extrabold uppercase leading-none tracking-[0.04em] md:text-[68px]">{cfg.branding.promoTitle}</motion.h1>
-            {cfg.branding.promoTagline && <p className="text-lg text-fog-300">{cfg.branding.promoTagline}</p>}
-          </>
-        ) : <H1>{enquiry ? 'Which plan interests you?' : 'Choose your plan'}</H1>}
-        <p className="text-[15px] text-fog-500">{enquiry ? 'Tap the plans you are interested in, then continue — you can also skip this.' : 'Tap a plan to select it, then continue.'} {cfg.branding.membershipCardNote}</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          {cfg.branding.offerTitle && <div className="mh-gold font-display text-2xl font-extrabold tracking-[0.08em]">{cfg.branding.offerTitle.toUpperCase()}</div>}
+          <H1 className="mh-rise">Gym membership plans</H1>
+        </div>
+        {cfg.demoMode && <span className="rounded-lg bg-[#2A2410] px-3 py-1.5 text-[13px] font-semibold tracking-wider text-[#F2D36B]">SAMPLE DATA</span>}
       </div>
       {notice}
-      {cfg.demoMode && <div className="self-center rounded-lg bg-[#2A2410] px-3 py-1.5 text-[13px] font-semibold tracking-wider text-[#F2D36B]">SAMPLE PRICES</div>}
-      {cfg.plans.length === 0 ? (
-        <div className="glass flex flex-1 flex-col items-center justify-center gap-3 rounded-3xl p-10 text-center">
+      {plans.length === 0 ? (
+        <div className="card flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
           <p className="text-2xl font-semibold">Membership plans are being updated</p>
           <p className="text-lg text-fog-500">Please ask at reception for current prices.</p>
         </div>
       ) : (
-        <>
-          {members.length > 0 && (
-            <section className="flex flex-col gap-4">
-              <SectionTitle icon="dumbbell" title="Gym membership plans" />
-              <motion.div variants={stagger} initial="hidden" animate="show" className={`grid grid-cols-1 gap-5 pt-4 sm:grid-cols-2 ${cols}`}>
-                {members.map((p) => <MembershipCard key={p.id} plan={p} selected={selectedId === p.id} onSelect={() => onSelect(enquiry && selectedId === p.id ? null : p)} />)}
-              </motion.div>
-            </section>
-          )}
-          {pt.length > 0 && (
-            <section className="flex flex-col gap-4 pt-2">
-              <SectionTitle icon="whistle" title="Personal training" note={enquiry ? 'Tap if you would like personal training' : 'One-to-one coaching · includes gym access for the package period'} />
-              <motion.div variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-4">
-                {pt.map((p) => (
-                  <PTCard key={p.id} plan={p} selected={enquiry ? ptInterested : selectedId === p.id} enquiry={enquiry}
-                    onSelect={() => (enquiry ? onTogglePT() : onSelect(p))} />
-                ))}
-              </motion.div>
-            </section>
-          )}
-        </>
-      )}
-      {/* Sticky action bar */}
-      <div className="sticky bottom-0 z-10 -mx-6 mt-auto border-t border-white/10 bg-ink-950/80 px-6 py-4 backdrop-blur-xl md:-mx-12 md:px-12">
-        <div className="flex items-center justify-between gap-6">
-          <div className="flex min-w-0 flex-col">
-            <Eyebrow>{enquiry ? 'Your interest' : 'Selected'}</Eyebrow>
-            <AnimatePresence mode="wait">
-              <motion.span key={summary} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="truncate text-xl font-semibold">{summary}</motion.span>
-            </AnimatePresence>
-          </div>
-          <BigButton onClick={onContinue} disabled={!enquiry && !selected} className="flex-none">
-            {enquiry && !selected && !ptInterested ? 'Skip & continue' : 'Continue'} <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} />
-          </BigButton>
+        <div className={`grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2 ${cols}`}>
+          {plans.map((p, i) => <PlanCard key={p.id} plan={p} index={i} selected={selectedId === p.id} onSelect={() => onSelect(p)} />)}
         </div>
+      )}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
+        {cfg.ptPlans[0] ? <PtCard plan={cfg.ptPlans[0]} added={ptId === cfg.ptPlans[0].id} onToggle={() => onTogglePt(cfg.ptPlans[0])} /> : <span />}
+        <button type="button" onClick={onContinue}
+          className={`mh-card relative flex min-h-[88px] items-center justify-center gap-3 overflow-hidden rounded-[22px] text-[22px] font-extrabold ${chosen || mode === 'enquiry' ? 'mh-glow bg-accent text-ink-950' : 'bg-ink-750 text-fog-500'}`}>
+          {(chosen || mode === 'enquiry') && <span className="mh-shine-sweep" aria-hidden="true" />}
+          <span className="relative">Continue</span><Icon name="next" className="relative h-7 w-7" stroke={2.6} />
+        </button>
       </div>
+      {error && <p role="alert" className="-mt-2 text-center text-[17px] font-semibold text-[#F59A8F]">{error}</p>}
+      <p className="text-center text-xs text-fog-600">
+        {cfg.branding.membershipCardNote}
+        {chosen ? <> Selected: <strong className="text-fog-100">{chosen.name} {formatINR(chosen.breakdown.payableAmountPaise)}{pt ? ` + ${pt.name} ${formatINR(pt.breakdown.payableAmountPaise)}` : ''}</strong></> : null}
+      </p>
     </Screen>
   );
 }
 
-function SectionTitle({ icon, title, note }: { icon: string; title: string; note?: string }) {
+function PlanCard({ plan, selected, onSelect, index }: { plan: PlanDTO; selected: boolean; onSelect: () => void; index: number }) {
+  const b = plan.breakdown;
+  const before = b.basePricePaise + b.registrationFeePaise + Math.round(((b.basePricePaise + b.registrationFeePaise) * plan.taxBasisPoints) / 10000);
+  const items = [...plan.benefits, ...plan.facilities, ...plan.services].slice(0, 6);
+  const badge = plan.isFeatured ? (plan.benefits.find((x) => /free|bag|gift/i.test(x)) ? '+ FREE GYM BAG' : 'MOST POPULAR') : null;
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon name={icon} className="h-6 w-6" /></span>
-        <h2 className="font-display text-[34px] font-extrabold uppercase leading-none tracking-[0.02em]">{title}</h2>
+    <button type="button" onClick={onSelect} aria-pressed={selected} style={{ animationDelay: `${0.1 + index * 0.08}s` }}
+      className={`mh-rise mh-card relative flex flex-col gap-2 rounded-3xl px-5 pb-5 pt-6 text-left ${selected ? 'mh-glow border-2 border-accent bg-gradient-to-b from-[#1E2416] to-[#15170F]' : 'border border-ink-700 bg-ink-850/90'}`}>
+      {badge && <span className="mh-bob absolute -top-3.5 right-4 rounded-[10px] bg-[#E8C46A] px-2.5 py-1.5 text-xs font-extrabold tracking-wide text-[#1A1407]">{badge}</span>}
+      <div className="text-sm font-bold uppercase tracking-[0.1em] text-fog-500">{durationLabel(plan.duration, plan.durationUnit)}</div>
+      {b.discountPaise > 0 && (
+        <div className="flex items-baseline gap-2">
+          <span className="text-[15px] text-fog-600 line-through">{formatINR(before)}</span>
+          <span className="rounded-md bg-[#7FA82A]/20 px-2 py-0.5 text-xs font-bold text-[#B7E35A]">SAVE {formatINR(before - b.payableAmountPaise)}</span>
+        </div>
+      )}
+      <div className="font-display text-[54px] font-extrabold leading-[0.95]">{formatINR(b.payableAmountPaise)}<span className="text-[22px] text-fog-500">/-</span></div>
+      <div className="my-1 h-px bg-ink-700" />
+      <ul className="flex flex-1 flex-col gap-2">
+        {items.map((x) => (
+          <li key={x} className={`flex gap-2 text-sm leading-snug ${/free|bag|gift/i.test(x) ? 'font-semibold text-[#E8C46A]' : 'text-fog-200'}`}>
+            <Icon name="check" className="mt-0.5 h-4 w-4 flex-none text-accent" stroke={3} />{x}
+          </li>
+        ))}
+      </ul>
+      <span className={`mt-1.5 flex h-12 items-center justify-center rounded-[14px] text-base font-bold ${selected ? 'bg-accent text-ink-950' : 'bg-ink-750 text-fog-100'}`}>{selected ? '✓ Selected' : 'Select'}</span>
+    </button>
+  );
+}
+
+function PtCard({ plan, added, onToggle }: { plan: PlanDTO; added: boolean; onToggle: () => void }) {
+  const items = [...plan.benefits, ...plan.services].slice(0, 5);
+  return (
+    <button type="button" onClick={onToggle} aria-pressed={added} style={{ animationDelay: '.45s' }}
+      className={`mh-rise mh-card flex flex-wrap items-center gap-6 rounded-[22px] px-6 py-4 text-left ${added ? 'border-2 border-[#E8C46A] bg-gradient-to-r from-[#241E10] to-[#17150E]' : 'border border-ink-700 bg-ink-850/90'}`}>
+      <div className="flex min-w-[200px] flex-col gap-1">
+        <div className="text-xs font-bold tracking-[0.12em] text-[#E8C46A]">PERSONAL TRAINING · OPTIONAL</div>
+        <div className="font-display text-[28px] font-extrabold leading-none">{plan.name}</div>
+        <div className="font-display text-[38px] font-extrabold leading-none">{formatINR(plan.breakdown.payableAmountPaise)}</div>
       </div>
-      {note && <span className="text-[15px] text-fog-500">{note}</span>}
+      <div className="flex gap-5 border-x border-ink-700 px-5">
+        <div className="flex flex-col"><span className="font-display text-4xl font-extrabold leading-none">{durationLabel(plan.duration, plan.durationUnit).split(' ')[0]}</span><span className="text-xs text-fog-500">{durationLabel(plan.duration, plan.durationUnit).split(' ')[1]}</span></div>
+      </div>
+      <div className="min-w-[200px] flex-1 text-[13px] leading-relaxed text-fog-300">{items.join(' · ') || plan.description}</div>
+      <span className={`flex-none rounded-xl px-4 py-2.5 text-[15px] font-bold ${added ? 'bg-[#E8C46A] text-[#1A1407]' : 'border border-ink-600 text-fog-100'}`}>{added ? '✓ Added' : '+ Add PT'}</span>
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ Selected plan sidebar
+export function PlanSummary({ plan, pt, onChange }: { plan: PlanDTO | null; pt?: PlanDTO | null; onChange?: () => void }) {
+  if (!plan) return null;
+  const b = plan.breakdown;
+  const total = b.payableAmountPaise + (pt?.breakdown.payableAmountPaise ?? 0);
+  return (
+    <aside className="mh-rise relative flex flex-col gap-3.5 self-start overflow-hidden rounded-[28px] border border-accent/45 bg-gradient-to-br from-[#262C16] to-[#121410] p-7 shadow-[0_30px_80px_-30px_rgb(var(--accent)/.45)]">
+      <div className="text-[13px] font-bold tracking-[0.12em] text-accent">SELECTED PLAN</div>
+      <div className="font-display text-[42px] font-extrabold uppercase leading-[0.95]">{plan.name}</div>
+      <dl className="flex flex-col gap-2 text-[15px]">
+        <Row k="Duration" v={durationLabel(plan.duration, plan.durationUnit)} />
+        <Row k="Membership" v={formatINR(b.basePricePaise)} />
+        {b.discountPaise > 0 && <Row k="Discount" v={'− ' + formatINR(b.discountPaise)} />}
+        {b.registrationFeePaise > 0 && <Row k="Registration fee" v={formatINR(b.registrationFeePaise)} />}
+        {b.taxPaise > 0 && <Row k={`Tax (${plan.taxBasisPoints / 100}%)`} v={formatINR(b.taxPaise)} />}
+        {pt && <Row k={pt.name} v={formatINR(pt.breakdown.payableAmountPaise)} />}
+      </dl>
+      <div className="h-px bg-white/10" />
+      <div className="flex items-baseline justify-between">
+        <span className="text-base font-semibold">Total</span>
+        <span className="font-display text-[44px] font-extrabold text-accent">{formatINR(total)}</span>
+      </div>
+      {plan.benefits.filter((x) => /free|bag|gift/i.test(x)).map((x) => <div key={x} className="text-sm font-semibold text-[#E8C46A]">★ {x}</div>)}
+      {onChange && <button type="button" onClick={onChange} className="flex h-12 items-center justify-center rounded-xl border border-white/20 text-[15px] font-bold">Change plan</button>}
+    </aside>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return <div className="flex justify-between gap-4"><dt className="text-fog-500">{k}</dt><dd className="text-right">{v}</dd></div>;
+}
+
+// ------------------------------------------------------------------ Enquiry form (client sketch)
+export type EnquiryErrors = Partial<Record<keyof EnquiryForm, string>>;
+
+export function validateEnquiry(f: EnquiryForm): EnquiryErrors {
+  const e: EnquiryErrors = {};
+  if (f.fullName.trim().length < 2) e.fullName = 'Enter your name';
+  else if (!/^[\p{L}\p{M} .'-]+$/u.test(f.fullName.trim())) e.fullName = 'Use letters only';
+  if (!isValidMobile(f.phone)) e.phone = 'Enter a 10-digit mobile number';
+  if (!f.gender) e.gender = 'Please choose one';
+  if (!f.wantsPersonalTraining) e.wantsPersonalTraining = 'Please choose yes or no';
+  return e;
+}
+
+export function EnquiryFormFields({ cfg, form, setForm, errors }: { cfg: KioskConfig; form: EnquiryForm; setForm: (f: EnquiryForm) => void; errors: EnquiryErrors }) {
+  const set = <K extends keyof EnquiryForm>(k: K, v: EnquiryForm[K]) => setForm({ ...form, [k]: v });
+  return (
+    <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 md:grid-cols-2">
+      <KField id="enq-name" label="Name *" value={form.fullName} onChange={(v) => set('fullName', v)} error={errors.fullName} autoComplete="name" />
+      <KField id="enq-phone" label="Contact number *" value={form.phone} onChange={(v) => set('phone', v.replace(/[^\d ]/g, '').slice(0, 11))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" />
+      <KSelect id="enq-plan" label="Gym membership" value={form.planId} onChange={(v) => set('planId', v)}
+        options={[...cfg.plans.map((p) => ({ value: p.id, label: `${p.name} · ${formatINR(p.breakdown.payableAmountPaise)}` })), { value: '', label: 'Not sure yet' }]} />
+      <KSelect id="enq-src" label="How did you hear about us?" value={form.leadSource} onChange={(v) => set('leadSource', v)}
+        options={[{ value: '', label: 'Choose…' }, ...LEAD_SOURCES.map((s) => ({ value: s, label: s }))]} />
+      <Segmented id="enq-gender" label="Gender *" value={form.gender} options={GENDER_OPTIONS} onChange={(v) => set('gender', v)} error={errors.gender} />
+      <Segmented id="enq-pt" label="Interested in personal training? *" value={form.wantsPersonalTraining} options={[{ value: 'YES', label: 'Yes' }, { value: 'NO', label: 'No' }]}
+        onChange={(v) => set('wantsPersonalTraining', v)} error={errors.wantsPersonalTraining} />
+      <div className="grid grid-cols-1 gap-6 md:col-span-2 md:grid-cols-[260px_1fr]">
+        <div className="flex flex-col gap-2">
+          <span className="text-base font-semibold">Enquiry date</span>
+          <div className="flex h-16 items-center gap-2.5 rounded-[14px] border border-dashed border-ink-700 px-5 text-xl text-fog-300"><Icon name="clock" className="h-5 w-5 text-fog-500" />{formatDate(todayISO())}</div>
+          <span className="text-xs text-fog-600">Filled in automatically</span>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="enq-note" className="text-base font-semibold">Any comments or requirements <span className="font-medium text-fog-600">(optional)</span></label>
+          <textarea id="enq-note" rows={2} maxLength={500} value={form.comments} onChange={(e) => set('comments', e.target.value)} placeholder="e.g. weight loss, evening timings, knee injury…"
+            className="h-16 resize-none rounded-[14px] border border-ink-700 bg-ink-850 px-5 py-4 text-lg text-fog-100 outline-none focus:border-2 focus:border-accent" />
+        </div>
+      </div>
     </div>
   );
 }
 
-function SelectedTick({ on, gold }: { on: boolean; gold?: boolean }) {
-  return (
-    <AnimatePresence>
-      {on && (
-        <motion.span initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-          className={`absolute right-4 top-4 z-[2] flex h-9 w-9 items-center justify-center rounded-full ${gold ? 'bg-gold text-gold-ink' : 'bg-accent text-ink-950'} shadow-lg`}>
-          <Icon name="check" className="h-5 w-5" stroke={3.2} />
-        </motion.span>
-      )}
-    </AnimatePresence>
-  );
-}
+// ------------------------------------------------------------------ Join details
+export type FieldErrors = Partial<Record<keyof Details | 'guardianName' | 'guardianPhone' | 'guardianConsent' | 'startDate', string>>;
 
-function MembershipCard({ plan, selected, onSelect }: { plan: PlanDTO; selected: boolean; onSelect: () => void }) {
-  const b = plan.breakdown;
-  const gold = plan.isFeatured;
-  const d = durationParts(plan);
-  return (
-    <motion.button type="button" variants={rise} onClick={onSelect} aria-pressed={selected} whileTap={{ scale: 0.97 }}
-      animate={{ y: selected ? -10 : 0 }} transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-      className={`relative flex flex-col items-center gap-2 rounded-[30px] px-6 pb-6 pt-8 text-center transition-shadow
-        ${gold ? 'ring-gold bg-[linear-gradient(165deg,#2C2412,#121110_72%)]' : 'glass'}
-        ${selected ? (gold ? 'shadow-[0_30px_70px_-24px_rgba(232,196,106,.75)]' : 'ring-lime shadow-[0_30px_70px_-24px_rgb(var(--accent)/0.6)]') : ''}`}>
-      {plan.badge && (
-        <motion.span animate={{ y: [0, -5, 0], rotate: [-3, 2, -3] }} transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
-          className={`absolute -top-4 left-1/2 z-[2] whitespace-nowrap rounded-xl px-4 py-1.5 text-[13px] font-extrabold uppercase tracking-[0.06em] shadow-lg ${gold ? 'bg-gold text-gold-ink' : 'bg-accent text-ink-950'}`}
-          style={{ x: '-50%' }}>{plan.badge}</motion.span>
-      )}
-      <SelectedTick on={selected} gold={gold} />
-      <div className="font-display text-[68px] font-extrabold leading-[0.85]">{d.n}</div>
-      <div className="text-[15px] font-bold tracking-[0.2em] text-fog-500">{d.unit}</div>
-      <div className="my-1.5 h-px w-full bg-white/10" />
-      {b.discountPaise > 0 && <div className="text-lg text-fog-600 line-through">{formatINR(wasPaise(plan))}</div>}
-      <div className={`font-display text-[54px] font-extrabold leading-[0.95] ${gold ? 'gold-text' : ''}`}>
-        <CountUp paise={b.payableAmountPaise} /><span className="text-[0.4em] text-fog-500">/-</span>
-      </div>
-      {b.discountPaise > 0 && <span className="rounded-lg bg-[#7FA82A]/20 px-3 py-1 text-sm font-extrabold uppercase tracking-wide text-[#B7E35A]">Save {formatINR(b.discountPaise)}</span>}
-      <ul className="mt-2 flex w-full flex-1 flex-col gap-2.5 text-left">
-        {planItems(plan).map((x) => (
-          <li key={x} className={`flex gap-2.5 text-[15px] leading-snug ${isGift(x) ? 'font-bold text-gold' : 'text-fog-200'}`}>
-            <Icon name={isGift(x) ? 'star' : 'check'} className={`mt-0.5 h-[18px] w-[18px] flex-none ${isGift(x) ? 'text-gold' : 'text-accent'}`} stroke={3} />{x}
-          </li>
-        ))}
-      </ul>
-      <div className="mt-2 text-sm text-fog-500">{perMonthText(plan)}</div>
-      <span className={`mt-2 flex h-12 w-full items-center justify-center rounded-2xl text-[17px] font-bold transition-colors ${selected ? (gold ? 'bg-gold text-gold-ink' : 'bg-accent text-ink-950') : 'bg-white/[0.06] text-fog-100'}`}>
-        {selected ? 'Selected' : 'Select'}
-      </span>
-    </motion.button>
-  );
-}
-
-function PTCard({ plan, selected, enquiry, onSelect }: { plan: PlanDTO; selected: boolean; enquiry: boolean; onSelect: () => void }) {
-  const [open, setOpen] = useState(false);
-  const b = plan.breakdown;
-  const stats = [
-    plan.sessions ? { k: 'PT sessions', v: String(plan.sessions) } : null,
-    { k: 'Validity', v: durationLabel(plan.duration, plan.durationUnit) },
-    plan.description ? { k: 'Frequency', v: plan.description } : null,
-  ].filter(Boolean) as { k: string; v: string }[];
-  return (
-    <motion.div variants={rise} className={`glass relative grid gap-6 overflow-hidden rounded-[30px] p-7 lg:grid-cols-[1.05fr_1.3fr_auto] ${selected ? 'ring-lime shadow-[0_30px_70px_-24px_rgb(var(--accent)/0.55)]' : ''}`}>
-      <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
-      <SelectedTick on={selected} />
-      <div className="relative flex flex-col gap-3">
-        <Eyebrow className="!text-accent">Personal training package</Eyebrow>
-        <div className="font-display text-[40px] font-extrabold uppercase leading-none">{plan.name}</div>
-        <div className="flex flex-wrap gap-2.5">
-          {stats.map((s) => (
-            <div key={s.k} className="rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5">
-              <div className="font-display text-[28px] font-extrabold leading-none">{s.v}</div>
-              <div className="mt-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-fog-500">{s.k}</div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-1 flex items-baseline gap-3">
-          <span className="font-display text-[56px] font-extrabold leading-none lime-text"><CountUp paise={b.payableAmountPaise} /></span>
-          {b.discountPaise > 0 && <span className="text-lg text-fog-600 line-through">{formatINR(wasPaise(plan))}</span>}
-        </div>
-        <div className="text-sm text-fog-500">{perMonthText(plan)}</div>
-      </div>
-      <ul className="relative grid content-start gap-x-6 gap-y-2.5 sm:grid-cols-2">
-        {planItems(plan).map((x) => (
-          <li key={x} className="flex gap-2.5 text-[15px] leading-snug text-fog-200"><Icon name="check" className="mt-0.5 h-[18px] w-[18px] flex-none text-accent" stroke={3} />{x}</li>
-        ))}
-      </ul>
-      <div className="relative flex flex-col justify-between gap-3 lg:w-[230px]">
-        <motion.button type="button" onClick={onSelect} aria-pressed={selected} whileTap={{ scale: 0.96 }}
-          className={`flex h-[64px] items-center justify-center gap-2 rounded-2xl text-lg font-bold ${selected ? 'bg-accent text-ink-950' : 'sheen bg-white/[0.08] text-fog-100'}`}>
-          {selected ? <><Icon name="check" className="h-5 w-5" stroke={3} /> {enquiry ? 'Interested' : 'Selected'}</> : enquiry ? 'I’m interested' : 'Select package'}
-        </motion.button>
-        {plan.conditions.length > 0 && (
-          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/10 text-[15px] font-semibold text-fog-300">
-            <Icon name="doc" className="h-5 w-5" /> {open ? 'Hide package terms' : 'Package terms'}
-          </button>
-        )}
-      </div>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.ol initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35 }}
-            className="relative col-span-full grid list-decimal gap-x-10 gap-y-1.5 overflow-hidden pl-6 text-[15px] leading-relaxed text-fog-300 md:grid-cols-2">
-            {plan.conditions.map((c) => <li key={c}>{c}</li>)}
-          </motion.ol>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-// ------------------------------------------------------------------ Selected plan card (review)
-export function PlanSummary({ plan, onChange }: { plan: PlanDTO | null; onChange?: () => void }) {
-  if (!plan) return null;
-  const b = plan.breakdown;
-  const gold = plan.isFeatured;
-  return (
-    <motion.aside initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}
-      className={`relative flex flex-col gap-4 self-start overflow-hidden rounded-[28px] p-7 ${gold ? 'ring-gold bg-[linear-gradient(165deg,#2C2412,#121110_72%)]' : 'glass ring-lime'}`}>
-      <Eyebrow>Selected {isPT(plan) ? 'package' : 'plan'}</Eyebrow>
-      <div className="font-display text-[42px] font-extrabold uppercase leading-none">{plan.name}</div>
-      {plan.badge && <span className="self-start rounded-lg bg-gold px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-gold-ink">{plan.badge}</span>}
-      <dl className="flex flex-col gap-2.5 text-[15px]">
-        <Row k={isPT(plan) ? 'Validity' : 'Duration'} v={durationLabel(plan.duration, plan.durationUnit)} />
-        {isPT(plan) && plan.sessions ? <Row k="PT sessions" v={String(plan.sessions)} /> : null}
-        <Row k="Price" v={formatINR(b.basePricePaise)} />
-        {b.discountPaise > 0 && <Row k="Offer discount" v={'− ' + formatINR(b.discountPaise)} accent />}
-        {b.registrationFeePaise > 0 && <Row k="Registration fee" v={formatINR(b.registrationFeePaise)} />}
-        {b.taxPaise > 0 && <Row k={`Tax (${plan.taxBasisPoints / 100}%)`} v={formatINR(b.taxPaise)} />}
-      </dl>
-      <div className="h-px bg-white/10" />
-      <div className="flex items-baseline justify-between">
-        <span className="text-base font-semibold">Total payable</span>
-        <span className={`font-display text-[46px] font-extrabold leading-none ${gold ? 'gold-text' : 'text-accent'}`}><CountUp paise={b.payableAmountPaise} /></span>
-      </div>
-      {onChange && <button type="button" onClick={onChange} className="flex h-12 items-center justify-center rounded-xl border border-white/10 text-[15px] font-semibold">Change plan</button>}
-    </motion.aside>
-  );
-}
-
-function Row({ k, v, accent }: { k: string; v: string; accent?: boolean }) {
-  return <div className="flex justify-between gap-4"><dt className="text-fog-500">{k}</dt><dd className={`text-right ${accent ? 'font-semibold text-[#B7E35A]' : ''}`}>{v}</dd></div>;
-}
-
-// ------------------------------------------------------------------ Validation
-export type FieldErrors = Partial<Record<keyof Details | keyof Requirement | 'guardianName' | 'guardianPhone' | 'guardianConsent' | 'startDate', string>>;
-
-function validateName(n: string) {
-  if (n.trim().length < 2) return 'Enter your full name';
-  if (!/^[\p{L}\p{M} .'-]+$/u.test(n.trim())) return 'Use letters only';
-  return null;
-}
-
-export function validateDetails(cfg: KioskConfig, d: Details, opts: { startDate?: string; requireStart: boolean; guardian: Guardian }): FieldErrors {
+export function validateDetails(cfg: KioskConfig, d: Details, opts: { startDate?: string; requireStart: boolean; guardian: Guardian; flow: string }): FieldErrors {
   const e: FieldErrors = {};
   const f = cfg.formFields;
   const need = (k: FieldKey) => f[k].enabled && f[k].required;
-  const nameErr = validateName(d.fullName);
-  if (nameErr) e.fullName = nameErr;
+  if (d.fullName.trim().length < 2) e.fullName = 'Enter your full name';
+  else if (!/^[\p{L}\p{M} .'-]+$/u.test(d.fullName.trim())) e.fullName = 'Use letters only';
   if (!isValidMobile(d.phone)) e.phone = 'Enter a 10-digit mobile number';
-  if (need('gender') && !d.gender) e.gender = 'Choose male or female';
   if (f.email.enabled) {
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) e.email = 'Enter a valid email address';
     else if (need('email') && !d.email.trim()) e.email = 'Email is required';
   }
+  if (f.gender.enabled && need('gender') && !d.gender) e.gender = 'Please choose one';
   const today = todayISO();
   if (f.dateOfBirth.enabled) {
     if (d.dateOfBirth && (!isValidISODate(d.dateOfBirth) || d.dateOfBirth >= today)) e.dateOfBirth = 'Enter a valid date of birth';
     else if (need('dateOfBirth') && !d.dateOfBirth) e.dateOfBirth = 'Date of birth is required';
   }
-  if (need('address') && !d.address.trim()) e.address = 'Address is required';
-  if (need('emergencyContactName') && !d.emergencyContactName.trim()) e.emergencyContactName = 'Emergency contact name is required';
+  if (f.address.enabled && need('address') && !d.address.trim()) e.address = 'Address is required';
+  if (f.emergencyContactName.enabled && need('emergencyContactName') && !d.emergencyContactName.trim()) e.emergencyContactName = 'Name is required';
   if (f.emergencyContactPhone.enabled) {
     if (d.emergencyContactPhone && !isValidMobile(d.emergencyContactPhone)) e.emergencyContactPhone = 'Enter a 10-digit mobile number';
-    else if (need('emergencyContactPhone') && !d.emergencyContactPhone) e.emergencyContactPhone = 'Emergency contact number is required';
+    else if (need('emergencyContactPhone') && !d.emergencyContactPhone) e.emergencyContactPhone = 'Mobile number is required';
   }
-  if (need('emergencyContactRelation') && !d.emergencyContactRelation.trim()) e.emergencyContactRelation = 'Relationship is required';
+  if (f.emergencyContactRelation.enabled && need('emergencyContactRelation') && !d.emergencyContactRelation.trim()) e.emergencyContactRelation = 'Relationship is required';
   if (opts.requireStart) {
     if (!opts.startDate || !isValidISODate(opts.startDate)) e.startDate = 'Choose a start date';
     else if (opts.startDate < today) e.startDate = 'Start date cannot be in the past';
@@ -422,17 +336,6 @@ export function validateDetails(cfg: KioskConfig, d: Details, opts: { startDate?
   return e;
 }
 
-export function validateRequirement(d: Details, r: Requirement): FieldErrors {
-  const e: FieldErrors = {};
-  const nameErr = validateName(d.fullName);
-  if (nameErr) e.fullName = nameErr;
-  if (!isValidMobile(d.phone)) e.phone = 'Enter a 10-digit mobile number';
-  if (!d.gender) e.gender = 'Choose male or female';
-  if (!r.wantsPT) e.wantsPT = 'Please choose yes or no';
-  if (r.comments.length > 500) e.comments = 'Please keep this under 500 characters';
-  return e;
-}
-
 export function guardianNeeded(cfg: KioskConfig, dob: string): 'no' | 'required' | 'not-allowed' | 'too-young' {
   if (!dob || !isValidISODate(dob)) return 'no';
   const age = ageOn(dob, todayISO());
@@ -442,270 +345,176 @@ export function guardianNeeded(cfg: KioskConfig, dob: string): 'no' | 'required'
   return 'required';
 }
 
-// ------------------------------------------------------------------ Form controls
-const digits11 = (v: string) => v.replace(/[^\d ]/g, '').slice(0, 11);
-
-function FieldShell({ id, label, required, optional, error, children, className = '' }: { id: string; label: string; required?: boolean; optional?: boolean; error?: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`flex flex-col gap-2 ${className}`}>
-      <label htmlFor={id} className="text-base font-semibold">{label}{required && <span className="text-accent"> *</span>}{optional && <span className="font-medium text-fog-600"> (optional)</span>}</label>
-      {children}
-      <AnimatePresence>{error && <motion.span initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} id={id + '-err'} className="text-[15px] text-[#F59A8F]">{error}</motion.span>}</AnimatePresence>
-    </div>
-  );
-}
-
-function KField({ id, label, value, onChange, error, type = 'text', inputMode, placeholder, prefix, required, optional, autoComplete, min, max, readOnly, className }: {
-  id: string; label: string; value: string; onChange?: (v: string) => void; error?: string; type?: string; inputMode?: 'text' | 'numeric' | 'email' | 'tel';
-  placeholder?: string; prefix?: string; required?: boolean; optional?: boolean; autoComplete?: string; min?: string; max?: string; readOnly?: boolean; className?: string;
-}) {
-  const border = error ? 'border-2 border-[#F0786A]' : 'border border-white/10 focus-within:border-accent focus-within:shadow-[0_0_0_4px_rgb(var(--accent)/0.15)]';
-  return (
-    <FieldShell id={id} label={label} required={required} optional={optional} error={error} className={className}>
-      <div className={`flex h-16 overflow-hidden rounded-[14px] bg-black/30 transition-shadow ${border} ${readOnly ? 'opacity-80' : ''}`}>
-        {prefix && <span className="flex items-center border-r border-white/10 px-4 text-xl text-fog-500">{prefix}</span>}
-        <input id={id} type={type} inputMode={inputMode} value={value} placeholder={placeholder} autoComplete={autoComplete ?? 'off'} min={min} max={max} readOnly={readOnly}
-          onChange={(e) => onChange?.(e.target.value)} aria-invalid={!!error} aria-describedby={error ? id + '-err' : undefined}
-          className="min-w-0 flex-1 bg-transparent px-5 text-xl text-fog-100 outline-none" />
-        {readOnly && <span className="flex items-center px-4 text-fog-600"><Icon name="lock" className="h-5 w-5" /></span>}
-      </div>
-    </FieldShell>
-  );
-}
-
-function KSelect({ id, label, value, onChange, options, placeholder, error, required }: { id: string; label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; placeholder: string; error?: string; required?: boolean }) {
-  return (
-    <FieldShell id={id} label={label} required={required} error={error}>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error}
-        className={`kselect h-16 w-full rounded-[14px] bg-black/30 px-5 text-xl outline-none ${value ? 'text-fog-100' : 'text-fog-600'} ${error ? 'border-2 border-[#F0786A]' : 'border border-white/10 focus:border-accent'}`}>
-        <option value="">{placeholder}</option>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </FieldShell>
-  );
-}
-
-function Panel({ title, icon, children, delay = 0 }: { title: string; icon: string; children: React.ReactNode; delay?: number }) {
-  return (
-    <motion.fieldset initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay, ease: [0.2, 0.8, 0.2, 1] }}
-      className="glass grid grid-cols-1 gap-x-6 gap-y-5 rounded-[28px] p-7 md:grid-cols-2">
-      <legend className="sr-only">{title}</legend>
-      <div className="flex items-center gap-3 md:col-span-2">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent"><Icon name={icon} className="h-[22px] w-[22px]" /></span>
-        <span className="font-display text-[26px] font-extrabold uppercase tracking-[0.03em]">{title}</span>
-      </div>
-      {children}
-    </motion.fieldset>
-  );
-}
-
-// ------------------------------------------------------------------ Join step 1: personal details
-const RELATIONS = ['Father', 'Mother', 'Spouse', 'Brother', 'Sister', 'Friend'];
-
 export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate, guardian, setGuardian, errors }: {
   cfg: KioskConfig; details: Details; setDetails: (d: Details) => void; startDate: string; setStartDate: (s: string) => void;
   guardian: Guardian; setGuardian: (g: Guardian) => void; errors: FieldErrors;
 }) {
   const f = cfg.formFields;
   const set = (k: keyof Details) => (v: string) => setDetails({ ...details, [k]: v });
-  const req = (k: FieldKey) => f[k].required;
+  const label = (k: FieldKey) => `${FIELD_LABELS[k]}${f[k].required ? ' *' : ''}`;
   const today = todayISO();
   const g = guardianNeeded(cfg, details.dateOfBirth);
-  const emergency = f.emergencyContactName.enabled || f.emergencyContactPhone.enabled || f.emergencyContactRelation.enabled;
+  const anyEmergency = f.emergencyContactName.enabled || f.emergencyContactPhone.enabled || f.emergencyContactRelation.enabled;
   return (
-    <div className="flex flex-col gap-5">
-      <Panel title="Personal details" icon="user">
-        <KField id="fullName" label="Full name" required value={details.fullName} onChange={set('fullName')} error={errors.fullName} autoComplete="name" />
-        <KField id="phone" label="Mobile number" required value={details.phone} onChange={(v) => set('phone')(digits11(v))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
-        {f.email.enabled && <KField id="email" label={FIELD_LABELS.email} required={req('email')} optional={!req('email')} value={details.email} onChange={set('email')} error={errors.email} type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" />}
-        {f.gender.enabled && (
-          <FieldShell id="gender" label="Gender" required={req('gender')} optional={!req('gender')} error={errors.gender}>
-            <Segmented id="gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
-          </FieldShell>
-        )}
-        {f.dateOfBirth.enabled && <KField id="dob" label={FIELD_LABELS.dateOfBirth} required={req('dateOfBirth')} optional={!req('dateOfBirth')} value={details.dateOfBirth} onChange={set('dateOfBirth')} error={errors.dateOfBirth} type="date" max={addDays(today, -1)} min="1920-01-01" />}
-        {f.preferredStartDate.enabled && <KField id="start" label={FIELD_LABELS.preferredStartDate} required={req('preferredStartDate')} optional={!req('preferredStartDate')} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} />}
-        {f.address.enabled && <KField id="address" className="md:col-span-2" label={FIELD_LABELS.address} required={req('address')} optional={!req('address')} value={details.address} onChange={set('address')} error={errors.address} autoComplete="street-address" />}
-      </Panel>
-      {emergency && (
-        <Panel title="Emergency contact" icon="users" delay={0.08}>
-          {f.emergencyContactName.enabled && <KField id="ecName" label="Name" required={req('emergencyContactName')} optional={!req('emergencyContactName')} value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} />}
-          {f.emergencyContactPhone.enabled && <KField id="ecPhone" label="Mobile number" required={req('emergencyContactPhone')} optional={!req('emergencyContactPhone')} value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(digits11(v))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" />}
-          {f.emergencyContactRelation.enabled && (
-            <div className="flex flex-col gap-3 md:col-span-2">
-              <KField id="ecRel" label="Relationship" required={req('emergencyContactRelation')} optional={!req('emergencyContactRelation')} value={details.emergencyContactRelation} onChange={(v) => set('emergencyContactRelation')(v.slice(0, 40))} error={errors.emergencyContactRelation} placeholder="e.g. Father" />
-              <div className="flex flex-wrap gap-2">
-                {RELATIONS.map((r) => (
-                  <motion.button key={r} type="button" whileTap={{ scale: 0.94 }} onClick={() => set('emergencyContactRelation')(r)}
-                    className={`h-11 rounded-full px-5 text-[15px] font-semibold ${details.emergencyContactRelation === r ? 'bg-accent text-ink-950' : 'border border-white/10 bg-white/[0.04] text-fog-300'}`}>{r}</motion.button>
-                ))}
-              </div>
-            </div>
-          )}
-        </Panel>
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-3">
+        <KField id="fullName" label="Full name *" value={details.fullName} onChange={set('fullName')} error={errors.fullName} autoComplete="name" compact />
+        <KField id="phone" label="Mobile number *" value={details.phone} onChange={(v) => set('phone')(v.replace(/[^\d ]/g, '').slice(0, 11))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" compact />
+        {f.email.enabled && <KField id="email" label={label('email')} optional={!f.email.required} value={details.email} onChange={set('email')} error={errors.email} type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" compact />}
+        {f.dateOfBirth.enabled && <KField id="dob" label={label('dateOfBirth')} optional={!f.dateOfBirth.required} value={details.dateOfBirth} onChange={set('dateOfBirth')} error={errors.dateOfBirth} type="date" max={addDays(today, -1)} min="1920-01-01" compact />}
+        {f.address.enabled && <KField id="address" label={label('address')} optional={!f.address.required} value={details.address} onChange={set('address')} error={errors.address} placeholder="Area, city" autoComplete="street-address" compact />}
+        {f.preferredStartDate.enabled && <KField id="start" label={label('preferredStartDate')} optional={!f.preferredStartDate.required} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} compact />}
+        {f.gender.enabled && <Segmented id="gender" label={label('gender')} value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} error={errors.gender} />}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[15px] font-semibold">Purchase date</span>
+          <div className="flex h-14 items-center gap-2.5 rounded-[14px] border border-dashed border-ink-700 px-4 text-lg text-fog-300"><Icon name="clock" className="h-5 w-5 text-fog-500" />{formatDate(today)}</div>
+          <span className="text-xs text-fog-600">Today’s date — filled in automatically</span>
+        </div>
+      </div>
+      {anyEmergency && (
+        <fieldset className="mh-rise flex flex-col gap-3 rounded-[20px] border border-ink-700 bg-ink-850/70 px-5 pb-5 pt-4" style={{ animationDelay: '.2s' }}>
+          <legend className="sr-only">Emergency contact</legend>
+          <div className="text-sm font-bold tracking-[0.1em] text-[#E8C46A]">EMERGENCY CONTACT</div>
+          <div className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-3">
+            {f.emergencyContactName.enabled && <KField id="ecName" label={'Name' + (f.emergencyContactName.required ? ' *' : '')} optional={!f.emergencyContactName.required} value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} compact />}
+            {f.emergencyContactPhone.enabled && <KField id="ecPhone" label={'Mobile number' + (f.emergencyContactPhone.required ? ' *' : '')} optional={!f.emergencyContactPhone.required} value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(v.replace(/[^\d ]/g, '').slice(0, 11))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" compact />}
+            {f.emergencyContactRelation.enabled && <RelationField required={f.emergencyContactRelation.required} value={details.emergencyContactRelation} onChange={set('emergencyContactRelation')} error={errors.emergencyContactRelation} />}
+          </div>
+        </fieldset>
       )}
       {g === 'not-allowed' && <div className="rounded-2xl bg-[#2A2410] p-5 text-lg text-[#F2D36B]">Memberships are available from age {cfg.minors.guardianRequiredUnder}. Please ask at reception.</div>}
       {g === 'too-young' && <div className="rounded-2xl bg-[#2A2410] p-5 text-lg text-[#F2D36B]">The minimum age for membership is {cfg.minors.minimumAge}. Please ask at reception.</div>}
       {g === 'required' && (
-        <Panel title={`Parent or guardian consent (under ${cfg.minors.guardianRequiredUnder})`} icon="shield">
-          <KField id="gName" label="Guardian full name" required value={guardian.name} onChange={(v) => setGuardian({ ...guardian, name: v })} error={errors.guardianName} />
-          <KField id="gPhone" label="Guardian mobile" required value={guardian.phone} onChange={(v) => setGuardian({ ...guardian, phone: digits11(v) })} error={errors.guardianPhone} type="tel" inputMode="numeric" prefix="+91" />
+        <fieldset className="grid grid-cols-1 gap-4 rounded-2xl border border-ink-700 p-5 md:grid-cols-2">
+          <legend className="px-2 text-lg font-semibold">Parent or guardian consent (required under {cfg.minors.guardianRequiredUnder})</legend>
+          <KField id="gName" label="Guardian full name *" value={guardian.name} onChange={(v) => setGuardian({ ...guardian, name: v })} error={errors.guardianName} compact />
+          <KField id="gPhone" label="Guardian mobile *" value={guardian.phone} onChange={(v) => setGuardian({ ...guardian, phone: v.replace(/[^\d ]/g, '').slice(0, 11) })} error={errors.guardianPhone} type="tel" inputMode="numeric" prefix="+91" compact />
           <label className="flex items-center gap-4 text-lg md:col-span-2">
             <input type="checkbox" checked={guardian.consent} onChange={(e) => setGuardian({ ...guardian, consent: e.target.checked })} className="h-8 w-8 accent-[rgb(var(--accent))]" />
             I am the parent or legal guardian and I consent to this membership.
           </label>
           {errors.guardianConsent && <span className="text-[15px] text-[#F59A8F] md:col-span-2">{errors.guardianConsent}</span>}
-        </Panel>
+        </fieldset>
       )}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ Enquiry step 1: tell us about your requirement
-export function RequirementForm({ cfg, details, setDetails, req, setReq, errors }: {
-  cfg: KioskConfig; details: Details; setDetails: (d: Details) => void; req: Requirement; setReq: (r: Requirement) => void; errors: FieldErrors;
-}) {
-  const members = cfg.plans.filter((p) => !isPT(p));
+export const RELATIONSHIPS = ['Spouse', 'Parent', 'Sibling', 'Child', 'Friend'] as const;
+
+/** Relationship picker with an "Other" option that lets the customer type their own. */
+function RelationField({ value, onChange, error, required }: { value: string; onChange: (v: string) => void; error?: string; required: boolean }) {
+  const known = (RELATIONSHIPS as readonly string[]).includes(value);
+  const [other, setOther] = useState(!!value && !known);
+  const selectValue = other ? 'Other' : value;
   return (
-    <Panel title="Your requirement" icon="chat">
-      <KField id="rq-name" label="Name" required value={details.fullName} onChange={(v) => setDetails({ ...details, fullName: v })} error={errors.fullName} autoComplete="name" />
-      <KField id="rq-phone" label="Contact number" required value={details.phone} onChange={(v) => setDetails({ ...details, phone: digits11(v) })} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
-      <KSelect id="rq-plan" label="Gym membership" value={req.planId} onChange={(v) => setReq({ ...req, planId: v })} placeholder="Not decided yet"
-        options={members.map((p) => ({ value: p.id, label: p.name }))} />
-      <KSelect id="rq-source" label="How did you hear about us?" value={req.leadSource} onChange={(v) => setReq({ ...req, leadSource: v })} placeholder="Choose one"
-        options={cfg.leadSources.map((s) => ({ value: s, label: s }))} />
-      <KField id="rq-date" label="Enquiry date" value={formatDate(todayISO())} readOnly />
-      <FieldShell id="rq-gender" label="Gender" required error={errors.gender}>
-        <Segmented id="rq-gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
-      </FieldShell>
-      <FieldShell id="rq-pt" label="Personal training" required error={errors.wantsPT}>
-        <Segmented id="rq-pt" value={req.wantsPT} options={[{ value: 'yes', label: 'Yes', icon: 'whistle' }, { value: 'no', label: 'No' }]} onChange={(v) => setReq({ ...req, wantsPT: v })} invalid={!!errors.wantsPT} />
-      </FieldShell>
-      <FieldShell id="rq-comments" label="Any comments or requirements" optional error={errors.comments} className="md:col-span-2">
-        <textarea id="rq-comments" value={req.comments} onChange={(e) => setReq({ ...req, comments: e.target.value.slice(0, 500) })} rows={2}
-          placeholder="e.g. weight loss, evening timings, an injury we should know about"
-          className="min-h-[88px] w-full resize-none rounded-[14px] border border-white/10 bg-black/30 px-5 py-4 text-xl text-fog-100 outline-none focus:border-accent" />
-        <span className="self-end text-xs text-fog-600">{req.comments.length}/500</span>
-      </FieldShell>
-    </Panel>
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="ecRel" className="text-[15px] font-semibold">Relationship{required ? ' *' : ''}{!required && <span className="font-medium text-fog-600"> (optional)</span>}</label>
+      <div className={`relative h-14 rounded-[14px] bg-ink-850 ${error ? 'border-2 border-[#F0786A]' : 'border border-ink-700 focus-within:border-2 focus-within:border-accent'}`}>
+        <select id="ecRel" value={selectValue} onChange={(e) => {
+          if (e.target.value === 'Other') { setOther(true); onChange(''); } else { setOther(false); onChange(e.target.value); }
+        }} className="h-full w-full appearance-none bg-transparent pl-4 pr-12 text-lg text-fog-100 outline-none">
+          <option value="" className="bg-ink-850">Choose…</option>
+          {RELATIONSHIPS.map((r) => <option key={r} value={r} className="bg-ink-850">{r}</option>)}
+          <option value="Other" className="bg-ink-850">Other</option>
+        </select>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute right-4 top-4 h-6 w-6 text-fog-500" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      </div>
+      {other && (
+        <input aria-label="Type the relationship" autoFocus value={value} onChange={(e) => onChange(e.target.value.slice(0, 40))} placeholder="Type the relationship, e.g. Cousin"
+          className="h-12 rounded-[12px] border border-ink-700 bg-ink-850 px-4 text-lg text-fog-100 outline-none focus:border-2 focus:border-accent" />
+      )}
+      {error && <span className="text-sm text-[#F59A8F]">{error}</span>}
+    </div>
   );
 }
 
-// ------------------------------------------------------------------ Enquiry: price list pop-up (lowest price first)
-/** All active plans and packages in one column, cheapest at the top. Tapping one picks it on the form. */
-export function PriceListModal({ cfg, selectedPlanId, wantsPT, onPick, onClose }: {
-  cfg: KioskConfig; selectedPlanId: string; wantsPT: boolean; onPick: (p: PlanDTO) => void; onClose: () => void;
+export function KField({ id, label, value, onChange, error, type = 'text', inputMode, placeholder, prefix, optional, autoComplete, min, max, compact }: {
+  id: string; label: string; value: string; onChange: (v: string) => void; error?: string; type?: string; inputMode?: 'text' | 'numeric' | 'email' | 'tel';
+  placeholder?: string; prefix?: string; optional?: boolean; autoComplete?: string; min?: string; max?: string; compact?: boolean;
 }) {
-  const rows = [...cfg.plans].sort((a, b) => a.breakdown.payableAmountPaise - b.breakdown.payableAmountPaise || (isPT(a) ? 1 : 0) - (isPT(b) ? 1 : 0) || a.displayOrder - b.displayOrder);
-  // Rendered on <body>: the animated screen's transform would otherwise anchor this overlay to the page, not the viewport.
-  return createPortal(
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm">
-      <motion.div role="dialog" aria-modal="true" aria-labelledby="price-list-title" onClick={(e) => e.stopPropagation()}
-        initial={{ y: 60, opacity: 0, scale: 0.96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 40, opacity: 0, scale: 0.97 }} transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-        className="glass-strong relative flex max-h-[calc(100dvh-48px)] w-full max-w-[760px] flex-col overflow-hidden rounded-[32px]">
-        <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[480px] -translate-x-1/2 rounded-full bg-gold/15 blur-3xl" />
-        <div className="relative flex flex-none items-start justify-between gap-4 px-8 pb-3 pt-6">
-          <div className="flex flex-col gap-1">
-            {cfg.branding.promoTitle && <span className="gold-text font-display text-lg font-extrabold uppercase tracking-[0.12em]">{cfg.branding.promoTitle}</span>}
-            <h2 id="price-list-title" className="font-display text-[44px] font-extrabold uppercase leading-none">Price <span className="lime-text">list</span></h2>
-            <span className="text-[15px] text-fog-500">Lowest price first · {cfg.branding.membershipCardNote || 'Prices include all fees shown.'}</span>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close price list" className="flex h-14 w-14 flex-none items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-fog-300">
-            <Icon name="x" className="h-7 w-7" />
-          </button>
-        </div>
-        <motion.ol variants={stagger} initial="hidden" animate="show" className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-8 pb-3">
-          {rows.map((p, i) => {
-            const pt = isPT(p);
-            const on = pt ? wantsPT : selectedPlanId === p.id;
-            const b = p.breakdown;
-            return (
-              <motion.li key={p.id} variants={rise}>
-                <button type="button" onClick={() => onPick(p)} aria-pressed={on}
-                  className={`flex w-full items-center gap-5 rounded-[20px] px-5 py-3 text-left transition-colors ${on ? 'bg-accent/[0.12] ring-2 ring-accent' : p.isFeatured ? 'bg-gold/[0.07] ring-1 ring-gold/50' : 'bg-white/[0.04] ring-1 ring-white/[0.08]'}`}>
-                  <span className={`flex h-11 w-11 flex-none items-center justify-center rounded-full font-display text-xl font-extrabold ${on ? 'bg-accent text-ink-950' : 'bg-white/[0.06] text-fog-300'}`}>
-                    {on ? <Icon name="check" className="h-6 w-6" stroke={3} /> : i + 1}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex flex-wrap items-center gap-2.5">
-                      <span className="font-display text-[28px] font-extrabold uppercase leading-none">{p.name}</span>
-                      {pt && <span className="rounded-full bg-accent/15 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-accent">Personal training</span>}
-                      {p.badge && <span className="rounded-full bg-gold px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-gold-ink">{p.badge}</span>}
-                    </span>
-                    <span className="truncate text-[15px] text-fog-500">
-                      {pt ? [p.sessions ? `${p.sessions} sessions` : '', `${durationLabel(p.duration, p.durationUnit)} validity`, p.description].filter(Boolean).join(' · ') : `${durationLabel(p.duration, p.durationUnit)} full gym access`}
-                    </span>
-                  </span>
-                  <span className="flex flex-none flex-col items-end gap-0.5">
-                    {b.discountPaise > 0 && <span className="text-[15px] text-fog-600 line-through">{formatINR(b.basePricePaise)}</span>}
-                    <span data-price={b.payableAmountPaise} className={`font-display text-[34px] font-extrabold leading-none ${p.isFeatured ? 'gold-text' : 'text-fog-100'}`}>{formatINR(b.payableAmountPaise)}</span>
-                    {b.discountPaise > 0 && <span className="text-xs font-bold uppercase tracking-wider text-accent">Save {formatINR(b.discountPaise)}</span>}
-                  </span>
-                </button>
-              </motion.li>
-            );
-          })}
-        </motion.ol>
-        <div className="relative flex flex-none items-center justify-between gap-4 border-t border-white/[0.06] px-8 py-4">
-          <span className="text-[15px] text-fog-500">Tap a plan to add it to your enquiry.</span>
-          <BigButton onClick={onClose} className="min-w-[180px]">Done</BigButton>
-        </div>
-      </motion.div>
-    </motion.div>,
-    document.body,
+  const border = error ? 'border-2 border-[#F0786A]' : 'border border-ink-700 focus-within:border-2 focus-within:border-accent focus-within:shadow-[0_0_0_4px_rgb(var(--accent)/.12)]';
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[15px] font-semibold">{label}{optional && <span className="font-medium text-fog-600"> (optional)</span>}</label>
+      <div className={`flex ${compact ? 'h-14' : 'h-16'} overflow-hidden rounded-[14px] bg-ink-850 transition ${border}`}>
+        {prefix && <span className="flex items-center border-r border-ink-700 px-4 text-lg text-fog-500">{prefix}</span>}
+        <input id={id} type={type} inputMode={inputMode} value={value} placeholder={placeholder} autoComplete={autoComplete ?? 'off'} min={min} max={max}
+          onChange={(e) => onChange(e.target.value)} aria-invalid={!!error} aria-describedby={error ? id + '-err' : undefined}
+          className={`min-w-0 flex-1 bg-transparent px-4 ${compact ? 'text-lg' : 'text-xl'} text-fog-100 outline-none`} />
+      </div>
+      {error && <span id={id + '-err'} className="text-sm text-[#F59A8F]">{error}</span>}
+    </div>
   );
 }
 
-// ------------------------------------------------------------------ Join step 2: check your details
-export function ReviewList({ cfg, details, startDate, guardian, onEdit }: { cfg: KioskConfig; details: Details; startDate: string; guardian: Guardian; onEdit: () => void }) {
-  const f = cfg.formFields;
-  const personal: [string, string][] = [['Full name', details.fullName], ['Mobile', '+91 ' + details.phone]];
-  if (f.email.enabled && details.email) personal.push(['Email', details.email]);
-  if (f.gender.enabled && details.gender) personal.push(['Gender', GENDERS.find((g) => g.value === details.gender)?.label ?? '']);
-  if (f.dateOfBirth.enabled && details.dateOfBirth) personal.push(['Date of birth', formatDate(details.dateOfBirth)]);
-  if (f.address.enabled && details.address) personal.push(['Address', details.address]);
-  personal.push(['Start date', formatDate(startDate || todayISO())]);
-  const emergency: [string, string][] = [];
-  if (details.emergencyContactName) emergency.push(['Name', details.emergencyContactName]);
-  if (details.emergencyContactPhone) emergency.push(['Mobile', '+91 ' + details.emergencyContactPhone]);
-  if (details.emergencyContactRelation) emergency.push(['Relationship', details.emergencyContactRelation]);
-  if (guardianNeeded(cfg, details.dateOfBirth) === 'required') emergency.push(['Guardian', `${guardian.name} · +91 ${guardian.phone}`]);
-  const group = (title: string, rows: [string, string][]) => rows.length > 0 && (
-    <div className="flex flex-col">
-      <Eyebrow className="px-5 pb-1 pt-4">{title}</Eyebrow>
-      <motion.div variants={stagger} initial="hidden" animate="show">
+function KSelect({ id, label, value, onChange, options }: { id: string; label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-base font-semibold">{label}</label>
+      <div className="relative h-16 rounded-[14px] border border-ink-700 bg-ink-850 focus-within:border-2 focus-within:border-accent">
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-full w-full appearance-none bg-transparent pl-5 pr-12 text-xl text-fog-100 outline-none">
+          {options.map((o) => <option key={o.value + o.label} value={o.value} className="bg-ink-850">{o.label}</option>)}
+        </select>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute right-4 top-5 h-6 w-6 text-fog-500" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Review grids
+export function ReviewGrid({ rows, onEdit }: { rows: [string, string][]; onEdit: () => void }) {
+  return (
+    <div className="mh-rise relative overflow-hidden rounded-3xl border border-ink-700 bg-ink-850/90" style={{ animationDelay: '.1s' }}>
+      <dl className="grid grid-cols-1 md:grid-cols-2">
         {rows.map(([k, v]) => (
-          <motion.div variants={rise} key={title + k} className="flex items-center justify-between gap-6 border-b border-white/[0.06] px-5 py-3.5 last:border-0">
-            <span className="text-[17px] text-fog-500">{k}</span>
-            <span className="text-right text-xl font-semibold">{v}</span>
-          </motion.div>
+          <div key={k} className="flex flex-col gap-1 border-b border-ink-750 px-6 py-4">
+            <dt className="text-sm text-fog-500">{k}</dt>
+            <dd className="text-xl font-semibold">{v || '—'}</dd>
+          </div>
         ))}
-      </motion.div>
+      </dl>
+      <div className="flex justify-center p-4">
+        <button type="button" onClick={onEdit} className="flex h-[52px] items-center gap-2 rounded-[14px] border border-ink-600 px-7 text-lg font-bold">
+          <Icon name="edit" className="h-5 w-5" /> Edit
+        </button>
+      </div>
     </div>
   );
-  return (
-    <div className="glass flex flex-col rounded-[28px] p-2">
-      {group('Personal details', personal)}
-      {group('Emergency contact', emergency)}
-      <motion.button type="button" onClick={onEdit} whileTap={{ scale: 0.97 }} className="m-3 flex h-14 items-center justify-center gap-2 rounded-xl border border-white/10 text-lg font-semibold">
-        <Icon name="edit" className="h-5 w-5" /> Edit
-      </motion.button>
-    </div>
-  );
+}
+
+export function joinReviewRows(cfg: KioskConfig, d: Details, startDate: string, guardian: Guardian): [string, string][] {
+  const f = cfg.formFields;
+  const rows: [string, string][] = [['Full name', d.fullName], ['Mobile', '+91 ' + d.phone]];
+  if (f.gender.enabled && d.gender) rows.push(['Gender', genderLabel(d.gender)]);
+  rows.push(['Purchase date', formatDate(todayISO())]);
+  if (f.preferredStartDate.enabled) rows.push(['Preferred start date', formatDate(startDate || todayISO())]);
+  // Optional fields are listed only when filled in.
+  if (f.email.enabled && d.email) rows.push(['Email', d.email]);
+  if (f.dateOfBirth.enabled && d.dateOfBirth) rows.push(['Date of birth', formatDate(d.dateOfBirth)]);
+  if (f.address.enabled && d.address) rows.push(['Address', d.address]);
+  const ec = [d.emergencyContactName, d.emergencyContactRelation].filter(Boolean).join(' · ');
+  if (ec) rows.push(['Emergency contact', ec]);
+  if (d.emergencyContactPhone) rows.push(['Emergency mobile', '+91 ' + d.emergencyContactPhone]);
+  if (guardianNeeded(cfg, d.dateOfBirth) === 'required') rows.push(['Guardian', `${guardian.name} · +91 ${guardian.phone}`]);
+  return rows;
+}
+
+export function enquiryReviewRows(cfg: KioskConfig, f: EnquiryForm): [string, string][] {
+  const plan = cfg.plans.find((p) => p.id === f.planId);
+  return [
+    ['Name', f.fullName], ['Contact number', '+91 ' + f.phone],
+    ['Gym membership', plan ? plan.name : 'Not sure yet'], ['Heard about us via', f.leadSource],
+    ['Gender', genderLabel(f.gender)], ['Personal training', f.wantsPersonalTraining === 'YES' ? 'Yes' : 'No'],
+    ['Enquiry date', formatDate(todayISO())], ['Comments', f.comments],
+  ];
 }
 
 // ------------------------------------------------------------------ Terms
-export function TermsBody({ terms, plan }: { terms: NonNullable<KioskConfig['terms']>; plan?: PlanDTO | null }) {
+export function TermsBody({ terms }: { terms: NonNullable<KioskConfig['terms']> }) {
   const blocks = useMemo(() => parseTerms(terms.content), [terms.content]);
   return (
     <article className="flex flex-col gap-4 text-[17px] leading-relaxed text-fog-200">
-      {plan && plan.conditions.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent/[0.06] p-5">
-          <h2 className="text-xl font-bold text-fog-100">{plan.name} — package terms</h2>
-          <ol className="flex list-decimal flex-col gap-1.5 pl-6">{plan.conditions.map((c) => <li key={c}>{c}</li>)}</ol>
-        </section>
-      )}
       {terms.isDemo && <p className="rounded-xl bg-[#2A2410] p-3 text-[15px] font-semibold text-[#F2D36B]">Demonstration text — not the gym’s official terms.</p>}
       {blocks.map((b, i) =>
         b.type === 'h1' ? <h2 key={i} className="pt-2 text-xl font-bold text-fog-100">{b.text}</h2>
@@ -736,5 +545,6 @@ export function useTermsScroll() {
   const ref = (el: HTMLDivElement | null) => {
     if (el && el.scrollHeight <= el.clientHeight + 24) setReachedEnd(true);
   };
-  return { reachedEnd, onScroll, ref, reset: () => setReachedEnd(false) };
+  return { reachedEnd, onScroll, ref };
 }
+

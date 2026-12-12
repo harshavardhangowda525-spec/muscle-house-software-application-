@@ -30,51 +30,42 @@ input[type='date']::-webkit-calendar-picker-indicator { filter: invert(0.8); }
   .kfield { @apply h-16 w-full rounded-[14px] border border-ink-700 bg-ink-850 px-5 text-xl text-fog-100 focus:border-2 focus:border-accent focus:outline-none; }
 }
 
-/* ------------------------------------------------------------------ Kiosk premium layer
-   Everything animates only transform/opacity/background-position so it stays smooth
-   on entry-level Android tablets. Honour reduced-motion requests. */
-.kiosk { position: relative; isolation: isolate; }
-.kiosk-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #15171A 0%, #0B0C0E 60%, #08090A 100%); pointer-events: none; }
-.kiosk-bg .orb { position: absolute; border-radius: 50%; will-change: transform; }
-.kiosk-bg .orb.gold { width: 72vmax; height: 72vmax; right: -24vmax; top: -34vmax; background: radial-gradient(circle, rgba(232,196,106,.20), rgba(232,196,106,0) 64%); animation: k-drift1 22s ease-in-out infinite; }
-.kiosk-bg .orb.lime { width: 64vmax; height: 64vmax; left: -26vmax; bottom: -34vmax; background: radial-gradient(circle, rgb(var(--accent) / .13), rgb(var(--accent) / 0) 64%); animation: k-drift2 26s ease-in-out infinite; }
-.kiosk-bg .orb.teal { width: 40vmax; height: 40vmax; left: 38%; top: 46%; background: radial-gradient(circle, rgb(var(--accent2) / .06), rgb(var(--accent2) / 0) 65%); animation: k-drift3 30s ease-in-out infinite; }
-.kiosk-bg .grid-lines { position: absolute; inset: -2px; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 64px 64px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 20%, transparent 75%); }
-.kiosk-bg .sweep { position: absolute; inset: -40%; background: conic-gradient(from 0deg at 50% 50%, transparent 0deg, rgba(232,196,106,.05) 40deg, transparent 80deg, transparent 360deg); animation: k-spin 40s linear infinite; }
-.kiosk-bg .grain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .085; mix-blend-mode: overlay; }
-.kiosk-bg .vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
-@keyframes k-drift1 { 50% { transform: translate(-9vmax, 6vmax) scale(1.06); } }
-@keyframes k-drift2 { 50% { transform: translate(8vmax, -5vmax) scale(1.08); } }
-@keyframes k-drift3 { 50% { transform: translate(-6vmax, -8vmax); } }
-@keyframes k-spin { to { transform: rotate(360deg); } }
+/* ---------- V2 kiosk motion & texture ---------- */
+@keyframes mh-rise { from { opacity: 0; transform: translateY(26px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes mh-drift-a { 50% { transform: translate(-6vmax, 4vmax) scale(1.08); } }
+@keyframes mh-drift-b { 50% { transform: translate(5vmax, -3vmax) scale(.92); } }
+@keyframes mh-marquee { to { transform: translateX(-50%); } }
+@keyframes mh-shine { 0% { transform: translateX(-140%) skewX(-20deg); } 55%, 100% { transform: translateX(380%) skewX(-20deg); } }
+@keyframes mh-nudge { 50% { transform: translateX(8px); } }
+@keyframes mh-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent) / 0), 0 24px 60px -24px rgb(var(--accent) / .5); } 50% { box-shadow: 0 0 0 6px rgb(var(--accent) / .12), 0 24px 60px -24px rgb(var(--accent) / .7); } }
+@keyframes mh-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+@keyframes mh-gold { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes mh-scan { 0%, 100% { top: 6%; } 50% { top: 90%; } }
+@keyframes mh-pulse-ring { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.16); opacity: 0; } }
+@keyframes mh-burst { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(2.2); opacity: 0; } }
+@keyframes mh-confetti { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(240px) rotate(300deg); opacity: 0; } }
+@keyframes mh-shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+@keyframes mh-float { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-10px) rotate(-3deg); } }
 
-.glass { background: linear-gradient(180deg, rgba(30,33,37,.78), rgba(20,22,25,.82)); border: 1px solid rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 24px 60px -30px rgba(0,0,0,.8); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.glass-strong { background: linear-gradient(180deg, rgba(34,37,42,.92), rgba(22,24,27,.94)); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 40px 80px -30px rgba(0,0,0,.85); }
-
-.gold-text { background: linear-gradient(90deg, #B88A2E, #F5DE9A, #E8C46A, #B88A2E); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: k-shine 5s linear infinite; }
-.lime-text { background: linear-gradient(90deg, rgb(var(--accent)), #F3FFC4, rgb(var(--accent))); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: k-shine 6s linear infinite; }
-@keyframes k-shine { from { background-position: -200% 0; } to { background-position: 200% 0; } }
-
-/* Animated gradient border for featured cards */
-.ring-gold, .ring-lime { position: relative; }
-.ring-gold::before, .ring-lime::before { content: ''; position: absolute; inset: 0; padding: 2px; border-radius: inherit; background-size: 300% 300%; animation: k-border 6s ease infinite; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
-.ring-gold::before { background-image: linear-gradient(120deg, #B88A2E, #F5DE9A, #E8C46A, #8C6A22, #F5DE9A); }
-.ring-lime::before { background-image: linear-gradient(120deg, rgb(var(--accent)), #F3FFC4, rgb(var(--accent)), rgb(var(--accent2)), rgb(var(--accent))); }
-@keyframes k-border { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
-
-.sheen { position: relative; overflow: hidden; }
-.sheen::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); transform: translateX(-120%); animation: k-sheen 4.5s ease-in-out infinite; pointer-events: none; }
-@keyframes k-sheen { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
-
-.ticker-track { display: flex; width: max-content; animation: k-marquee 32s linear infinite; }
-@keyframes k-marquee { to { transform: translateX(-50%); } }
-
-.pulse-ring { animation: k-pulse 2.4s ease-in-out infinite; }
-@keyframes k-pulse { 50% { box-shadow: 0 0 0 10px rgb(var(--accent) / .14); } }
-
-.kselect { -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23B4B9BF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 18px center; padding-right: 52px; }
-.kselect option { background: #17191C; color: #F5F6F7; }
-
+.mh-rise { animation: mh-rise .75s cubic-bezier(.2,.8,.2,1) both; }
+.mh-orb-a { animation: mh-drift-a 16s ease-in-out infinite; }
+.mh-orb-b { animation: mh-drift-b 20s ease-in-out infinite; }
+.mh-marquee { animation: mh-marquee 28s linear infinite; }
+.mh-shine-sweep { position: absolute; top: 0; bottom: 0; left: 0; width: 90px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.55), rgba(255,255,255,0)); animation: mh-shine 3.4s ease-in-out infinite; }
+.mh-nudge { animation: mh-nudge 1.6s ease-in-out infinite; }
+.mh-glow { animation: mh-glow 2.8s ease-in-out infinite; }
+.mh-bob { animation: mh-bob 2.4s ease-in-out infinite; }
+.mh-gold { background: linear-gradient(90deg,#B88A2E,#F5DE9A,#E8C46A,#B88A2E); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: mh-gold 5s linear infinite; }
+.mh-scan { animation: mh-scan 2.6s ease-in-out infinite; }
+.mh-pulse-ring { animation: mh-pulse-ring 1.8s ease-out infinite; }
+.mh-burst { animation: mh-burst 2.4s ease-out infinite; }
+.mh-confetti { animation: mh-confetti 2.9s ease-in infinite; }
+.mh-shake { animation: mh-shake .5s ease-in-out; }
+.mh-float { animation: mh-float 3s ease-in-out infinite; }
+.mh-card { transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease; }
+.mh-card:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) {
-  .kiosk *, .kiosk *::before, .kiosk *::after, .kiosk-bg * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .mh-rise, .mh-orb-a, .mh-orb-b, .mh-marquee, .mh-shine-sweep, .mh-nudge, .mh-glow, .mh-bob, .mh-gold, .mh-scan, .mh-pulse-ring, .mh-burst, .mh-confetti, .mh-float { animation: none !important; }
 }

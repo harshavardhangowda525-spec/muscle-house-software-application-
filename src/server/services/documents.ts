@@ -11,7 +11,7 @@ import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import { parseSnapshot } from '@/lib/plan';
 import { parseTerms } from '@/lib/terms-format';
-import { genderLabel, type AppSettings } from '@/lib/settings-schema';
+import type { AppSettings } from '@/lib/settings-schema';
 
 // Standard PDF fonts are used so documents render identically offline on any machine.
 // They cannot draw the ₹ glyph, so amounts are printed as "INR 4,000.00".
@@ -190,16 +190,12 @@ async function writePdf(doc: Doc, file: string): Promise<void> {
 const ENQ_STATUS: Record<string, string> = { NEW: 'New enquiry', INTERESTED: 'Interested', FOLLOW_UP: 'Follow-up required', READY: 'Ready to join', CONVERTED: 'Converted', CLOSED: 'Closed' };
 const PAY_STATUS: Record<string, string> = { NOT_INITIATED: 'Not initiated', PENDING: 'Pending payment', AWAITING_VERIFICATION: 'Awaiting verification', VERIFIED: 'Verified', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
 
-function customerRows(c: { fullName: string; phone: string; gender: string | null; email: string | null; dateOfBirth: string | null; address: string | null; emergencyContactName: string | null; emergencyContactPhone: string | null; emergencyContactRelation: string | null; createdAt: Date }): [string, string][] {
+function customerRows(c: { fullName: string; phone: string; email: string | null; dateOfBirth: string | null; address: string | null; emergencyContactName: string | null; emergencyContactPhone: string | null; emergencyContactRelation?: string | null; gender?: string | null; createdAt: Date }): [string, string][] {
   const rows: [string, string][] = [['Full name', c.fullName], ['Mobile', '+91 ' + c.phone]];
-  const gender = genderLabel(c.gender);
-  if (gender) rows.push(['Gender', gender]);
+  if (c.gender) rows.push(['Gender', c.gender === 'MALE' ? 'Male' : 'Female']);
   if (c.email) rows.push(['Email', c.email]);
   if (c.dateOfBirth) rows.push(['Date of birth', formatDate(c.dateOfBirth)]);
-  if (c.emergencyContactName || c.emergencyContactPhone) {
-    const who = [c.emergencyContactName, c.emergencyContactRelation ? `(${c.emergencyContactRelation})` : ''].filter(Boolean).join(' ');
-    rows.push(['Emergency contact', [who, c.emergencyContactPhone ? '+91 ' + c.emergencyContactPhone : ''].filter(Boolean).join(' · ')]);
-  }
+  if (c.emergencyContactName || c.emergencyContactPhone) rows.push(['Emergency contact', [c.emergencyContactName, c.emergencyContactRelation, c.emergencyContactPhone ? '+91 ' + c.emergencyContactPhone : ''].filter(Boolean).join(' · ')]);
   if (c.address) rows.push(['Address', c.address]);
   return rows;
 }
@@ -214,11 +210,11 @@ export async function generateEnquiryPdf(enquiryId: string, adminId?: string) {
   header(doc, s, 'Enquiry form', e.enquiryReference, `Enquiry date ${formatDate(e.createdAt.toISOString().slice(0, 10))}`);
   if (s.demoMode) banner(doc, 'DEMONSTRATION RECORD', 'Sample data — not a real customer', 'neutral');
   sectionTitle(doc, 'Customer information');
-  kvGrid(doc, [...customerRows(e.customer), ['Enquiry status', ENQ_STATUS[e.status] ?? e.status]]);
-  sectionTitle(doc, 'Requirement');
   kvGrid(doc, [
-    ['Personal training', e.wantsPersonalTraining == null ? 'Not asked' : e.wantsPersonalTraining ? 'Yes - interested' : 'No'],
-    ['How they heard about us', e.leadSource ?? 'Not given'],
+    ...customerRows(e.customer),
+    ['Enquiry status', ENQ_STATUS[e.status] ?? e.status],
+    ['Heard about us via', e.leadSource ?? '—'],
+    ['Personal training', e.wantsPersonalTraining === null ? '—' : e.wantsPersonalTraining ? 'Interested' : 'Not interested'],
     ...(e.comments ? [['Comments / requirements', e.comments] as [string, string]] : []),
   ]);
   sectionTitle(doc, 'Interested membership');
@@ -230,10 +226,11 @@ export async function generateEnquiryPdf(enquiryId: string, adminId?: string) {
   } else {
     doc.fillColor(MUTED).font('Helvetica').fontSize(10).text('No specific plan selected.').moveDown(1);
   }
-  sectionTitle(doc, 'Terms acceptance');
   const acc = e.termsAcceptances[0];
-  if (acc) kvGrid(doc, [['Terms version', `${acc.termsVersion.version} (effective ${formatDate(acc.termsVersion.effectiveDate)})`], ['Accepted at', formatDateTime(acc.acceptedAt)]]);
-  else doc.fillColor(MUTED).font('Helvetica').fontSize(10).text('Terms were not accepted with this enquiry. Acceptance is required before registration.').moveDown(1);
+  if (acc) {
+    sectionTitle(doc, 'Terms acceptance');
+    kvGrid(doc, [['Terms version', `${acc.termsVersion.version} (effective ${formatDate(acc.termsVersion.effectiveDate)})`], ['Accepted at', formatDateTime(acc.acceptedAt)]]);
+  }
   doc.fillColor(MUTED).font('Helvetica').fontSize(8.5).text('This is an enquiry record only. It is not a membership, invoice or receipt.', M, doc.y + 6);
   if (acc) termsPages(doc, acc.termsVersion);
   footers(doc, s);
@@ -269,22 +266,22 @@ export async function generateMembershipPdf(membershipId: string, adminId?: stri
 
   sectionTitle(doc, 'Member details');
   const rows = customerRows(m.customer);
-  rows.push(['Registered', formatDate(m.createdAt.toISOString().slice(0, 10))]);
+  rows.push(['Purchase date', formatDate(m.createdAt.toISOString().slice(0, 10))]);
   if (m.guardianName) rows.push(['Guardian consent', `${m.guardianName} · +91 ${m.guardianPhone ?? ''} · ${formatDateTime(m.guardianConsentAt)}`]);
   kvGrid(doc, rows);
 
   sectionTitle(doc, 'Membership & charges');
-  const pt = snap?.category === 'PERSONAL_TRAINING';
   const chargeRows: [string, string][] = [
-    ['Plan', snap ? (pt ? `${snap.name} (personal training)` : snap.name) : '—'],
-    [pt ? 'Validity' : 'Duration', snap ? durationLabel(snap.duration, snap.durationUnit) : '—'],
-    ...(pt && snap?.sessions ? [['PT sessions included', String(snap.sessions)] as [string, string]] : []),
+    ['Plan', snap?.name ?? '—'],
+    ['Duration', snap ? durationLabel(snap.duration, snap.durationUnit) : '—'],
     ['Start date', formatDate(m.startDate)],
     ['Expiry date', formatDate(m.expiryDate)],
     ['Membership price', inr(m.basePricePaise)],
   ];
   if (m.discountPaise) chargeRows.push(['Discount', '- ' + inr(m.discountPaise)]);
   chargeRows.push(['Registration fee', inr(m.registrationFeePaise)]);
+  const addOn = parseSnapshot(m.addOnSnapshot);
+  if (addOn) chargeRows.push([`Personal training: ${addOn.name} (${durationLabel(addOn.duration, addOn.durationUnit)})`, inr(m.addOnPaise)]);
   if (m.taxPaise) chargeRows.push([`Tax (${((snap?.taxBasisPoints ?? 0) / 100).toFixed(2).replace(/\.00$/, '')}%)`, inr(m.taxPaise)]);
   chargeRows.push(['Payment status', PAY_STATUS[latest?.status ?? 'NOT_INITIATED'] ?? '—']);
   if (verified) {
@@ -292,16 +289,6 @@ export async function generateMembershipPdf(membershipId: string, adminId?: stri
     if (verified.transactionReference) chargeRows.push(['Payment reference', verified.transactionReference]);
   }
   table(doc, chargeRows, ['Final payable amount', inr(m.payableAmountPaise)]);
-
-  if (snap?.conditions?.length) {
-    sectionTitle(doc, 'Package terms');
-    snap.conditions.forEach((c, i) => {
-      ensureSpace(doc, 20);
-      doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(`${i + 1}.  ${c}`, M, doc.y, { width: A4.w - 2 * M });
-      doc.moveDown(0.3);
-    });
-    doc.moveDown(0.6);
-  }
 
   sectionTitle(doc, 'Terms and conditions acceptance');
   if (acc) {

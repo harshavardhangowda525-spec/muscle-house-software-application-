@@ -26,7 +26,10 @@ let quarterlyId: string;
 let monthlyId: string;
 let phoneSeq = 10000;
 const nextPhone = () => `98${String(++phoneSeq).padStart(8, '0')}`;
-const details = (name: string, phone = nextPhone()) => ({ fullName: name, phone, gender: 'FEMALE', dateOfBirth: '1995-05-05', email: 'test@example.com' });
+const details = (name: string, phone = nextPhone()) => ({ fullName: name, phone, dateOfBirth: '1995-05-05', email: 'test@example.com' });
+
+const enq = (name: string, phone = nextPhone(), extra: Record<string, unknown> = {}) =>
+  ({ fullName: name, phone, gender: 'FEMALE', wantsPersonalTraining: false, leadSource: 'Instagram', submissionKey: key(), ...extra });
 
 async function activeTermsId() {
   return (await prisma.termsVersion.findFirstOrThrow({ where: { isActive: true } })).id;
@@ -69,22 +72,36 @@ describe('enquiry workflow', () => {
   it('saves an enquiry without payment and is idempotent on resubmission', async () => {
     phone = nextPhone();
     const submissionKey = key();
-    const input = { wantsPersonalTraining: false, details: details('Priya Enquirer', phone), planId: quarterlyId, acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey };
+    const input = enq('Priya Enquirer', phone, { planId: quarterlyId, wantsPersonalTraining: true, comments: 'Evening timings', submissionKey });
     const r = await createKioskEnquiry(input);
     expect(r.enquiryReference).toMatch(/^GYM-ENQ-\d{4}-0001$/);
     const again = await createKioskEnquiry(input);
     expect(again.enquiryReference).toBe(r.enquiryReference);
     expect(await prisma.enquiry.count()).toBe(1);
     ref = r.enquiryReference;
-    const e = await prisma.enquiry.findUniqueOrThrow({ where: { enquiryReference: ref }, include: { termsAcceptances: true } });
+    const e = await prisma.enquiry.findUniqueOrThrow({ where: { enquiryReference: ref }, include: { termsAcceptances: true, customer: true } });
     expect(e.status).toBe('NEW');
-    expect(e.termsAcceptances).toHaveLength(1);
+    expect(e.termsAcceptances).toHaveLength(0); // enquiries never ask for terms (client requirement)
+    expect(e).toMatchObject({ leadSource: 'Instagram', wantsPersonalTraining: true, comments: 'Evening timings' });
+    expect(e.customer.gender).toBe('FEMALE');
     expect(parseSnapshot(e.interestedPlanSnapshot)?.breakdown.payableAmountPaise).toBe(531000);
   });
 
-  it('refuses to save an enquiry until the published terms are accepted', async () => {
-    await expect(createKioskEnquiry({ wantsPersonalTraining: false, details: details('No Tick'), planId: quarterlyId, acceptTerms: false, submissionKey: key() })).rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
-    await expect(createKioskEnquiry({ wantsPersonalTraining: false, details: details('Stale Terms'), acceptTerms: true, termsVersionId: 'old-version', submissionKey: key() })).rejects.toMatchObject({ code: 'TERMS_CHANGED' });
+  it('requires name, mobile, gender and the personal-training answer on an enquiry', async () => {
+    await expect(createKioskEnquiry({ ...enq('No Gender'), gender: undefined })).rejects.toThrow();
+    await expect(createKioskEnquiry({ ...enq('No PT Answer'), wantsPersonalTraining: undefined })).rejects.toThrow();
+    await expect(createKioskEnquiry(enq('Bad Phone', '12345'))).rejects.toThrow();
+  });
+
+  it('finds a returning customer by mobile number alone and shows what they enquired about', async () => {
+    const r = await lookupForContinuation({ phone }, '10.0.0.7');
+    expect(r.kind).toBe('enquiry');
+    if (r.kind !== 'enquiry') return;
+    expect(r.enquiryReference).toBe(ref);
+    expect(r.wantsPersonalTraining).toBe(true);
+    expect(r.comments).toBe('Evening timings');
+    expect(Object.keys(r.details).sort()).toEqual(['fullName', 'gender', 'phone']); // nothing more sensitive is revealed
+    await expect(lookupForContinuation({ phone: '9123400000' }, '10.0.0.7')).rejects.toMatchObject({ code: 'NO_MATCH' });
   });
 
   it('rejects lookup with a wrong reference or wrong phone without revealing which', async () => {
@@ -108,10 +125,12 @@ describe('enquiry workflow', () => {
     if (r.kind !== 'enquiry') return;
     expect(r.previousPrice?.payablePaise).toBe(531000);
     expect(r.currentPrice?.payablePaise).toBe(590000);
-    expect(r.termsAcceptanceRequired).toBe(false);
+    expect(r.termsAcceptanceRequired).toBe(true); // first time joining: must accept the terms
     const claim = verifyKioskToken(r.token, 'enquiry')!;
     const customersBefore = await prisma.customer.count();
-    const reg = await createKioskRegistration({ details: details('Priya Enquirer', phone), planId: quarterlyId, startDate: todayISO(), submissionKey: key() }, claim.id);
+    await expect(createKioskRegistration({ details: details('Priya Enquirer', phone), planId: quarterlyId, startDate: todayISO(), submissionKey: key() }, claim.id))
+      .rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
+    const reg = await createKioskRegistration({ details: details('Priya Enquirer', phone), planId: quarterlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, claim.id);
     expect(await prisma.customer.count()).toBe(customersBefore);
     const m = await prisma.membership.findUniqueOrThrow({ where: { membershipReference: reg.membershipReference }, include: { enquiry: true } });
     expect(m.enquiry?.enquiryReference).toBe(ref);
@@ -206,8 +225,8 @@ describe('new registration & payments', () => {
 describe('duplicates and updated terms', () => {
   it('flags customers sharing a mobile number without merging them', async () => {
     const phone = nextPhone();
-    await createKioskEnquiry({ wantsPersonalTraining: false, details: details('Sibling One', phone), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
-    await createKioskEnquiry({ wantsPersonalTraining: false, details: details('Sibling Two', phone), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
+    await createKioskEnquiry(enq('Sibling One', phone));
+    await createKioskEnquiry(enq('Sibling Two', phone));
     const rows = await prisma.customer.findMany({ where: { normalizedPhone: phone } });
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.possibleDuplicate)).toBe(true);
@@ -217,29 +236,51 @@ describe('duplicates and updated terms', () => {
 
   it('requires re-acceptance after a material terms update, and staff conversion is blocked until then', async () => {
     const phone = nextPhone();
-    const e = await createKioskEnquiry({ wantsPersonalTraining: false, details: details('Returning Later', phone), planId: monthlyId, acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
+    const e = await createKioskEnquiry(enq('Returning Later', phone, { planId: monthlyId }));
     const cust = (await prisma.enquiry.findUniqueOrThrow({ where: { id: e.enquiryId } })).customerId;
+    expect(await needsTermsAcceptance(cust)).toMatchObject({ required: true, reason: 'NEVER_ACCEPTED' });
+    // Customer joins once (accepting v1), then cancels — the enquiry stays open.
+    const first = await createKioskRegistration({ details: details('Returning Later', phone), planId: monthlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, e.enquiryId);
+    await cancelMembership(first.membershipId, 'Changed start date', adminId);
     expect((await needsTermsAcceptance(cust)).required).toBe(false);
     const d = await createDraft({ version: '2.0', content: '# Updated\n1.1 New material clause for all members.', effectiveDate: todayISO(), isMaterialChange: true }, adminId);
     await publishTerms(d.id, adminId);
     expect(await needsTermsAcceptance(cust)).toMatchObject({ required: true, reason: 'UPDATED', lastAcceptedVersion: '1.0' });
     await expect(convertEnquiryByStaff(e.enquiryId, { planId: monthlyId, startDate: todayISO() }, adminId)).rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
-    const look = await lookupForContinuation({ phone, reference: e.enquiryReference }, '10.0.0.3');
+    const look = await lookupForContinuation({ phone }, '10.0.0.3');
     expect(look.kind === 'enquiry' && look.termsAcceptanceRequired).toBe(true);
     // Accepting the stale version is refused.
     await expect(createKioskRegistration({ details: details('Returning Later', phone), planId: monthlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: 'old', submissionKey: key() }, e.enquiryId)).rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
     const reg = await createKioskRegistration({ details: details('Returning Later', phone), planId: monthlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: d.id, submissionKey: key() }, e.enquiryId);
     expect(reg.membershipReference).toMatch(/MEM/);
     expect((await needsTermsAcceptance(cust)).required).toBe(false);
-    const superseded = await prisma.termsAcceptance.count({ where: { customerId: cust, acceptanceStatus: 'SUPERSEDED' } });
-    expect(superseded).toBe(1);
+    expect(await prisma.termsAcceptance.count({ where: { customerId: cust, acceptanceStatus: 'SUPERSEDED' } })).toBe(1);
   });
 
-  it('staff can convert an enquiry when the customer’s acceptance is current', async () => {
-    const e = await createKioskEnquiry({ wantsPersonalTraining: false, details: details('Staff Convert'), planId: monthlyId, acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
-    const m = await convertEnquiryByStaff(e.enquiryId, { planId: monthlyId, startDate: todayISO() }, adminId);
-    expect(m.membershipStatus).toBe('PENDING_PAYMENT');
+  it('staff cannot convert an enquiry whose customer has not accepted the terms', async () => {
+    const e = await createKioskEnquiry(enq('Staff Convert', nextPhone(), { planId: monthlyId }));
+    await expect(convertEnquiryByStaff(e.enquiryId, { planId: monthlyId, startDate: todayISO() }, adminId)).rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
     await expect(setEnquiryStatus(e.enquiryId, 'CONVERTED', adminId)).rejects.toThrow();
+  });
+});
+
+describe('personal training add-on and payment choices', () => {
+  it('adds the PT package to the payable amount and records card payment at reception', async () => {
+    const pt = await createPlan({ name: 'Standard PT', category: 'PERSONAL_TRAINING', duration: 22, durationUnit: 'DAYS', originalPrice: '12000', finalPrice: '12000' }, adminId);
+    await expect(createKioskRegistration({ details: details('PT As Plan'), planId: pt.id, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null))
+      .rejects.toThrow(/membership plan/);
+    const r = await createKioskRegistration({ details: details('PT Member'), planId: monthlyId, addOnPlanId: pt.id, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null);
+    const m = await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId }, include: { payments: true } });
+    expect(m.addOnPaise).toBe(1200000);
+    expect(m.payableAmountPaise).toBe(150000 + 1200000);
+    expect(parseSnapshot(m.addOnSnapshot)?.name).toBe('Standard PT');
+    expect(m.payments[0].amountPaise).toBe(1350000);
+    const res = await declarePayment(m.id, null, 'CARD');
+    expect(res.method).toBe('CARD');
+    const after = await prisma.membership.findUniqueOrThrow({ where: { id: m.id }, include: { payments: true } });
+    expect(after.membershipStatus).toBe('AWAITING_VERIFICATION'); // never active until staff confirm
+    expect(after.payments[0].paymentMethod).toBe('CARD');
+    await prisma.membershipPlan.update({ where: { id: pt.id }, data: { isActive: false } });
   });
 });
 
@@ -258,7 +299,7 @@ describe('recovery from interrupted operations', () => {
 
   it('handles simultaneous kiosk submissions with unique references', async () => {
     const tid = await activeTermsId();
-    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => createKioskEnquiry({ wantsPersonalTraining: false, details: details('Parallel ' + String.fromCharCode(65 + i)), acceptTerms: true, termsVersionId: tid, submissionKey: key() })));
+    const results = await Promise.all(Array.from({ length: 12 }, (_, i) => createKioskEnquiry(enq('Parallel ' + String.fromCharCode(65 + i)))));
     expect(new Set(results.map((r) => r.enquiryReference)).size).toBe(12);
   });
 });
@@ -310,7 +351,7 @@ describe('backup and restore', () => {
     const v = await validateBackup(backupPath(b.fileName));
     expect(v.manifest.files['database/gym.sqlite']).toBeTruthy();
     // Change data after the backup, then restore.
-    await createKioskEnquiry({ wantsPersonalTraining: false, details: details('After Backup'), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
+    await createKioskEnquiry(enq('After Backup'));
     expect(await prisma.enquiry.count()).toBe(enquiriesAtBackup + 1);
     const r = await restoreBackup(b.fileName, adminId);
     expect(r.safetyBackup).toMatch(/safety/);
@@ -324,68 +365,5 @@ describe('backup and restore', () => {
     buf[Math.floor(buf.length / 3)] ^= 0xff;
     fs.writeFileSync(abs, buf);
     await expect(validateBackup(abs)).rejects.toThrow();
-  });
-});
-
-describe('client add-ons: requirement enquiry, personal training, mobile-or-reference lookup', () => {
-  it('saves the requirement form fields on the enquiry and customer', async () => {
-    const e = await createKioskEnquiry({
-      details: { fullName: 'Kiran Requirement', phone: nextPhone(), gender: 'MALE' }, planId: monthlyId, wantsPersonalTraining: true,
-      leadSource: 'Instagram', comments: 'Wants weight loss coaching, evenings only', acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key(),
-    });
-    const row = await prisma.enquiry.findUniqueOrThrow({ where: { id: e.enquiryId }, include: { customer: true } });
-    expect(row).toMatchObject({ leadSource: 'Instagram', wantsPersonalTraining: true, comments: 'Wants weight loss coaching, evenings only' });
-    expect(row.customer.gender).toBe('MALE');
-    await expect(generateEnquiryPdf(e.enquiryId)).resolves.toBeTruthy();
-  });
-
-  it('requires gender and the personal-training answer on an enquiry', async () => {
-    await expect(createKioskEnquiry({ details: { fullName: 'No Gender', phone: nextPhone() }, wantsPersonalTraining: false, acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() })).rejects.toThrow();
-    await expect(createKioskEnquiry({ details: { fullName: 'No PT', phone: nextPhone(), gender: 'MALE' }, acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() })).rejects.toThrow();
-  });
-
-  it('finds an open enquiry by mobile number alone, and by reference alone', async () => {
-    const phone = nextPhone();
-    const e = await createKioskEnquiry({ wantsPersonalTraining: true, details: { fullName: 'Lookup Either', phone, gender: 'FEMALE' }, planId: quarterlyId, acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() });
-    const byPhone = await lookupForContinuation({ phone }, '10.0.1.1');
-    expect(byPhone).toMatchObject({ kind: 'enquiry', enquiryReference: e.enquiryReference, interestedPlanId: quarterlyId, wantsPersonalTraining: true });
-    const byRef = await lookupForContinuation({ reference: e.enquiryReference }, '10.0.1.2');
-    expect(byRef).toMatchObject({ kind: 'enquiry', enquiryReference: e.enquiryReference });
-    await expect(lookupForContinuation({ phone: nextPhone() }, '10.0.1.3')).rejects.toMatchObject({ code: 'NO_MATCH' });
-    await expect(lookupForContinuation({}, '10.0.1.4')).rejects.toMatchObject({ code: 'NO_MATCH' });
-  });
-
-  it('mobile lookup goes straight to an unpaid registration', async () => {
-    const phone = nextPhone();
-    const r = await createKioskRegistration({ details: details('Unpaid Member', phone), planId: monthlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null);
-    expect(await lookupForContinuation({ phone }, '10.0.1.5')).toMatchObject({ kind: 'membership', membershipReference: r.membershipReference });
-  });
-
-  it('registers a personal-training package with its sessions, validity and conditions', async () => {
-    const pt = await createPlan({
-      name: 'Standard PT', category: 'PERSONAL_TRAINING', duration: 22, durationUnit: 'DAYS', originalPrice: '12000', finalPrice: '12000', sessions: 12,
-      benefits: ['12 one-to-one PT sessions'], conditions: ['The PT package is valid for 22 calendar days from the activation date.'],
-    }, adminId);
-    expect(pt).toMatchObject({ category: 'PERSONAL_TRAINING', sessions: 12 });
-    const r = await createKioskRegistration({ details: { ...details('PT Client'), emergencyContactRelation: 'Sister' }, planId: pt.id, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null);
-    const m = await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId }, include: { customer: true } });
-    expect(m.expiryDate).toBe(computeExpiry(todayISO(), 22, 'DAYS'));
-    expect(m.payableAmountPaise).toBe(1_200_000);
-    expect(parseSnapshot(m.planSnapshot)).toMatchObject({ category: 'PERSONAL_TRAINING', sessions: 12 });
-    expect(m.customer).toMatchObject({ gender: 'FEMALE', emergencyContactRelation: 'Sister' });
-    await expect(generateMembershipPdf(m.id)).resolves.toBeTruthy();
-  });
-
-  it('card or cash at the front desk goes to the staff queue and never activates on its own', async () => {
-    const r = await createKioskRegistration({ details: details('Desk Payer'), planId: quarterlyId, startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null);
-    await expect(declarePayment(r.membershipId, null, 'CHEQUE')).rejects.toThrow();
-    const res = await declarePayment(r.membershipId, 'SHOULDBEIGNORED1', 'CARD');
-    expect(res).toMatchObject({ status: 'AWAITING_VERIFICATION', method: 'CARD' });
-    const m = await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId }, include: { payments: true } });
-    expect(m.membershipStatus).toBe('AWAITING_VERIFICATION');
-    expect(m.payments[0]).toMatchObject({ status: 'AWAITING_VERIFICATION', paymentMethod: 'CARD', transactionReference: null });
-    expect((await getPaymentScreen(r.membershipId)).paymentMethod).toBe('CARD');
-    await verifyPayment(m.payments[0].id, { method: 'CARD', confirmReceived: true }, adminId);
-    expect((await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId } })).membershipStatus).toBe('ACTIVE');
   });
 });

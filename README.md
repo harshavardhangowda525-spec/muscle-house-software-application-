@@ -8,20 +8,16 @@ in a data folder you control.
 
 | Where | What |
 |---|---|
-| `http://<reception-pc-ip>:3000/kiosk` | Touchscreen kiosk for the entrance tablet: join, enquire, continue an enquiry, pay by UPI QR or card/cash at the desk |
+| `http://<reception-pc-ip>:3000/kiosk` | Touchscreen kiosk for the entrance tablet: join, enquire, continue an enquiry, UPI QR payment |
 | `http://<reception-pc-ip>:3000/admin` | Password-protected staff dashboard |
 
 ## Features
 
-- **Kiosk**: premium animated design (textured backdrop, glass cards, motion; respects reduced-motion),
-  offer banner, membership plans plus a separate **personal training** package, multi-step registration
-  with inline validation (personal details, emergency contact with relationship), *Check your details*
-  step, versioned terms acceptance (never pre-ticked; PT package terms shown first), payment by
-  **UPI QR** (generated amount-specific QR or the gym's merchant QR) or **card / cash at the front
-  desk**, "Pay later", an enquiry *requirement* form (membership, lead source, gender, PT interest,
-  comments; no prices on the form — a *View price list* pop-up lists every plan, lowest price first)
-  with an optional reference number, *Already enquired?* lookup by **mobile number** (reference
-  ID optional, rate limited), inactivity warning and automatic data wipe between customers.
+- **Kiosk**: welcome screen, dynamic plan cards, multi-step registration with inline validation,
+  review step, versioned terms acceptance (never pre-ticked), UPI QR payment (generated
+  amount-specific QR or the gym's existing merchant QR), "I have paid" / "Pay later",
+  enquiry capture with a reference number, secure returning-customer lookup (mobile **and**
+  reference, rate limited), inactivity warning and automatic data wipe between customers.
 - **Admin**: overview analytics from real data, enquiries (search, filters, sorting, pagination,
   notes, status, archive, staff conversion), members (status, expiry, corrections, cancellation
   with reason), payment verification queue with audit trail, plan editor, terms version
@@ -46,7 +42,6 @@ in a data folder you control.
 5. Double-click **`start-gym-os.bat`**. The window shows the address to open on the tablet.
 6. Run **`allow-firewall.bat`** as administrator, and **`install-autostart.bat`** if the client approves auto-start.
 7. Sign in at `/admin`, then configure branding, plans, UPI payment and the **official terms** (registration stays locked until terms are published).
-8. For Muscle House: double-click **`load-new-year-offer.bat`** to load the New Year Fitness Offer plans and the Standard PT package.
 
 Full instructions: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
@@ -69,7 +64,6 @@ npm run dev                # development server on 0.0.0.0:3000
 npm test                   # unit + integration tests (temporary database)
 npm run build && npm start # production build + LAN server (server.mjs)
 npm run db:seed-demo       # demo data (use a separate GYM_OS_DATA_DIR!)
-npm run plans:load-offer   # load the Muscle House New Year offer + Standard PT (safe to re-run)
 npm run test:e2e           # browser acceptance run against a running server
 ```
 

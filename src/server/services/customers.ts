@@ -4,10 +4,9 @@ import { AppError, notFound } from '../errors';
 import { displayPhone } from '@/lib/phone';
 import type { CustomerDetails } from '@/lib/customer-schema';
 
-function toRow(d: Partial<CustomerDetails> & Pick<CustomerDetails, 'fullName' | 'phone'>) {
+function toRow(d: CustomerDetails) {
   return {
     fullName: d.fullName,
-    gender: d.gender ?? null,
     phone: displayPhone(d.phone),
     normalizedPhone: d.phone,
     email: d.email ?? null,
@@ -16,6 +15,7 @@ function toRow(d: Partial<CustomerDetails> & Pick<CustomerDetails, 'fullName' | 
     emergencyContactName: d.emergencyContactName ?? null,
     emergencyContactPhone: d.emergencyContactPhone ? displayPhone(d.emergencyContactPhone) : null,
     emergencyContactRelation: d.emergencyContactRelation ?? null,
+    gender: d.gender ?? null,
   };
 }
 
@@ -24,7 +24,7 @@ function toRow(d: Partial<CustomerDetails> & Pick<CustomerDetails, 'fullName' | 
  * already uses the same mobile number, the new record is flagged for staff review —
  * records are never merged automatically (families often share a number).
  */
-export async function createCustomer(tx: Tx, d: Parameters<typeof toRow>[0]) {
+export async function createCustomer(tx: Tx, d: CustomerDetails) {
   const existing = await tx.customer.count({ where: { normalizedPhone: d.phone, archivedAt: null } });
   const c = await tx.customer.create({ data: { ...toRow(d), possibleDuplicate: existing > 0 } });
   if (existing > 0) {

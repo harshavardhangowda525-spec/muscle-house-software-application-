@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api-client';
 import { todayISO } from '@/lib/dates';
 import { ENQUIRY_STATUS_LABEL } from '@/lib/labels';
-import { FIELD_LABELS, GENDERS, type AppSettings, type FieldKey } from '@/lib/settings-schema';
+import { FIELD_LABELS, type AppSettings, type FieldKey } from '@/lib/settings-schema';
 import { FormError, useApiForm } from '@/components/admin/client';
 
 const EDITABLE = ['NEW', 'INTERESTED', 'FOLLOW_UP', 'READY', 'CLOSED'];
@@ -63,7 +63,7 @@ export function EnquiryControls({ enquiryId, status, archived, interestedPlanId,
   );
 }
 
-type D = { fullName: string; phone: string; gender: string; email: string; dateOfBirth: string; address: string; emergencyContactName: string; emergencyContactPhone: string; emergencyContactRelation: string };
+type D = { fullName: string; phone: string; email: string; dateOfBirth: string; address: string; emergencyContactName: string; emergencyContactPhone: string; emergencyContactRelation: string; gender: string };
 
 export function CustomerEditForm({ enquiryId, membershipId, fields, initial }: { enquiryId?: string; membershipId?: string; fields: AppSettings['formFields']; initial: D }) {
   const [open, setOpen] = useState(false);
@@ -84,11 +84,9 @@ export function CustomerEditForm({ enquiryId, membershipId, fields, initial }: {
       {keys.map((k) => (
         <label key={k} className={`flex flex-col gap-1.5 ${k === 'address' ? 'sm:col-span-2' : ''}`}>
           <span className="label">{label(k)}</span>
-          {k === 'gender' ? (
-            <select className="field h-10" value={d.gender} onChange={(e) => setD({ ...d, gender: e.target.value })}>
-              <option value="">Not recorded</option>{GENDERS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
-            </select>
-          ) : <input className="field h-10" type={k === 'dateOfBirth' ? 'date' : k === 'email' ? 'email' : 'text'} value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} />}
+          {k === 'gender'
+            ? <select className="field h-10" value={d.gender} onChange={(e) => setD({ ...d, gender: e.target.value })}><option value="">—</option><option value="MALE">Male</option><option value="FEMALE">Female</option></select>
+            : <input className="field h-10" type={k === 'dateOfBirth' ? 'date' : k === 'email' ? 'email' : 'text'} value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} />}
         </label>
       ))}
       <div className="sm:col-span-2"><FormError error={f.error} /></div>
