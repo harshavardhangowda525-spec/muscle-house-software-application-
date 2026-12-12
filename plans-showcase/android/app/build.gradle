@@ -7,8 +7,8 @@ android {
         applicationId 'com.infinitywebapps.musclehouseplans'
         minSdk 21
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
     // The plans page (../../www) is bundled inside the app, so it works with no internet.
     sourceSets { main { assets.srcDirs = ['../../www'] } }

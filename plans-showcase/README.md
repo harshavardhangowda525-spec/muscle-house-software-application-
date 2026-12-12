@@ -6,12 +6,12 @@ with **no internet** (everything is bundled inside the app).
 
 | Path | What |
 |---|---|
-| `release/MuscleHousePlans-v1.0.apk` | Ready-to-install Android app |
+| `release/MuscleHousePlans-v1.1.apk` | Ready-to-install Android app |
 | `www/index.html` | The plans page (edit `PLANS`, `FEATURES`, `TICKER` at the bottom) |
 | `android/` | Android wrapper (WebView, full-screen, keep-screen-on, Back disabled) |
 
 ## Install on the Android tablet
-1. Copy `MuscleHousePlans-v1.0.apk` to the tablet (download link, WhatsApp, USB or Google Drive) and tap it.
+1. Copy `MuscleHousePlans-v1.1.apk` to the tablet (download link, WhatsApp, USB or Google Drive) and tap it.
 2. If Android asks, allow **Install unknown apps** for the app you opened it from (Chrome, Files, WhatsApp).
 3. Open **Muscle House Plans**. It fills the screen and stays on.
 4. Optional, to keep it on screen: Settings → Security → **App pinning** (or Pin windows), then pin the app.
@@ -26,7 +26,7 @@ gradle assembleRelease   # needs JDK 17+ and the Android SDK (local.properties: 
 The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
 Increase `versionCode` in `android/app/build.gradle` for each new version.
 
-Note: v1.0 is signed with a development key. A later version signed with a different key
+Note: v1.1 (new strike-out prices) installs over v1.0 without uninstalling. It is signed with a development key. A later version signed with a different key
 must be installed after uninstalling the old one.
 
 ## iPad / any browser

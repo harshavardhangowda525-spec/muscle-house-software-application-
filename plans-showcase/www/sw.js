@@ -1,5 +1,5 @@
 // Caches the whole app so it keeps working with no internet.
-const CACHE = 'mh-plans-v1';
+const CACHE = 'mh-plans-v1-1';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-600-normal.woff2', './fonts/inter-latin-700-normal.woff2',
   './fonts/barlow-condensed-latin-700-normal.woff2', './fonts/barlow-condensed-latin-800-normal.woff2'];
