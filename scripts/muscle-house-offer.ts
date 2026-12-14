@@ -9,14 +9,14 @@ export const OFFER_SETTINGS = {
     title: 'New Year Fitness Offer',
     tagline: 'Full gym access · Strength & cardio equipment · Floor assistance from trainers · Lockers & showers',
   },
-  welcomeHeadline: 'Your fitness. Your new year.',
+  welcomeHeadline: 'Your fitness starts here.',
   welcomeMessage: 'Join in a few minutes, tell us what you are looking for, or pick up where you left off.',
 };
 
 export const OFFER_PLANS = [
-  { name: '1 Month', duration: 1, durationUnit: 'MONTHS', originalPrice: '3000', finalPrice: '2500', benefits: ['1 month of full gym access', ...GYM_FEATURES] },
-  { name: '3 Months', duration: 3, durationUnit: 'MONTHS', originalPrice: '6000', finalPrice: '5500', benefits: ['3 months of full gym access', ...GYM_FEATURES] },
-  { name: '6 Months', duration: 6, durationUnit: 'MONTHS', originalPrice: '9000', finalPrice: '8000', benefits: ['6 months of full gym access', ...GYM_FEATURES] },
+  { name: '1 Month', duration: 1, durationUnit: 'MONTHS', originalPrice: '3500', finalPrice: '2500', benefits: ['1 month of full gym access', ...GYM_FEATURES] },
+  { name: '3 Months', duration: 3, durationUnit: 'MONTHS', originalPrice: '7500', finalPrice: '5500', benefits: ['3 months of full gym access', ...GYM_FEATURES] },
+  { name: '6 Months', duration: 6, durationUnit: 'MONTHS', originalPrice: '10000', finalPrice: '8000', benefits: ['6 months of full gym access', ...GYM_FEATURES] },
   {
     name: '12 Months', duration: 12, durationUnit: 'MONTHS', originalPrice: '15000', finalPrice: '12000', isFeatured: true, badge: '+ Free gym bag',
     benefits: ['12 months of full gym access', ...GYM_FEATURES, 'One complimentary Muscle House gym bag — FREE'],

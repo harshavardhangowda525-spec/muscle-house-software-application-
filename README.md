@@ -14,7 +14,7 @@ in a data folder you control.
 ## Features
 
 - **Kiosk**: premium animated design (textured backdrop, glass cards, motion; respects reduced-motion),
-  offer banner, membership plans plus a separate **personal training** package, multi-step registration
+  background gym scenes, membership plans plus a **personal training** package (buy either or both together), multi-step registration
   with inline validation (personal details, emergency contact with relationship), *Check your details*
   step, versioned terms acceptance (never pre-ticked; PT package terms shown first), payment by
   **UPI QR** (generated amount-specific QR or the gym's merchant QR) or **card / cash at the front

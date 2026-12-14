@@ -4,7 +4,7 @@ import { listPaymentQueue } from '@/server/services/memberships';
 import { prisma } from '@/server/db';
 import { formatINR } from '@/lib/money';
 import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
-import { parseSnapshot } from '@/lib/plan';
+import { parseSnapshot, planTitle } from '@/lib/plan';
 import { Empty, PageHeader } from '@/components/admin/ui';
 import { VerifyPanel } from './verify';
 
@@ -40,7 +40,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: { t
                 <Link key={p.id} href={`/admin/payments?tab=${tab}&id=${p.id}`} className={`flex flex-col gap-1.5 rounded-[14px] bg-ink-850 p-4 ${sel && actionable ? 'border-2 border-accent' : 'border border-ink-750'}`}>
                   <div className="flex justify-between gap-2"><span className="font-semibold">{p.membership.customer.fullName}</span><span className="font-bold">{formatINR(p.amountPaise)}</span></div>
                   <div className="flex justify-between gap-2 text-[13px] text-fog-500">
-                    <span>{p.membership.membershipReference} · {snap?.name}</span>
+                    <span>{p.membership.membershipReference} · {planTitle(snap)}</span>
                     <span>{tab === 'VERIFIED' ? `Verified ${formatDateTime(p.verifiedAt)}${p.verifiedBy ? ' by ' + p.verifiedBy.displayName : ''}` : tab === 'REJECTED' ? `Rejected ${formatDateTime(p.rejectedAt)}` : p.submittedAt ? (p.paymentMethod === 'CASH' || p.paymentMethod === 'CARD' ? `${p.paymentMethod === 'CASH' ? 'Cash' : 'Card'} at desk · ${formatDateTime(p.submittedAt)}` : `Declared ${formatDateTime(p.submittedAt)}`) : `Registered ${formatDateTime(p.createdAt)}`}</span>
                   </div>
                   {tab === 'REJECTED' && p.rejectedReason && <span className="text-[13px] text-[#F59A8F]">{p.rejectedReason}</span>}
@@ -53,7 +53,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: { t
               const snap = parseSnapshot(selected.membership.planSnapshot);
               return (
                 <VerifyPanel key={selected.id} membershipId={selected.membershipId} payment={{ id: selected.id, status: selected.status, amount: formatINR(selected.amountPaise), txn: selected.transactionReference, submittedAt: selected.submittedAt ? formatDateTime(selected.submittedAt) : null, method: selected.paymentMethod }}
-                  name={selected.membership.customer.fullName} reference={selected.membership.membershipReference} plan={snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'}
+                  name={selected.membership.customer.fullName} reference={selected.membership.membershipReference} plan={snap ? `${planTitle(snap)} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'}
                   start={formatDate(selected.membership.startDate)} expiry={formatDate(selected.membership.expiryDate)} enquiryRef={null} />
               );
             })() : selected ? (

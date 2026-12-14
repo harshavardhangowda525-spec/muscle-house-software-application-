@@ -34,7 +34,8 @@ development environment; they have on-site acceptance tests below.
 | 14 | Customer payment declaration | E2E + integration: status Awaiting verification, membership NOT active | Pass |
 | 14a | Card / cash at the front desk | E2E (Card → pay-at-desk pop-up); integration (method recorded, no transaction ID, staff queue, activates only on verification) | Pass |
 | 14b | Personal training package | Integration: 22-day validity, ₹12,000, sessions and package terms in snapshot and PDF | Pass |
-| 14c | Enquiry requirement form | E2E; integration (gender and PT answer required; lead source and comments stored) | Pass |
+| 14c | Enquiry requirement form | E2E; integration (gender and PT answer required; lead source and comments stored; no terms step) | Pass |
+| 14d | Membership + PT in one registration | E2E (both selected, combined total, PT on the payment screen); integration (one payment for the sum, expiry, PDF, only PT can be added) | Pass |
 | 15 | Administrator payment verification | E2E (requires confirmation tick) + integration (audit log, verifier recorded) | Pass |
 | 16 | Membership activation | E2E + integration; enquiry → Converted | Pass |
 | 17 | Expiry calculation | Unit: calendar months, end-of-month clamp, leap years, year rollover, days/weeks; integration: auto-expire | Pass |

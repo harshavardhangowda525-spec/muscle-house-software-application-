@@ -1,5 +1,5 @@
 import { computeBreakdown, type PriceBreakdown } from './money';
-import type { DurationUnit } from './dates';
+import { computeExpiry, type DurationUnit } from './dates';
 
 export const PLAN_CATEGORIES = ['MEMBERSHIP', 'PERSONAL_TRAINING'] as const;
 export type PlanCategory = (typeof PLAN_CATEGORIES)[number];
@@ -47,6 +47,8 @@ export interface PlanSnapshot {
   conditions?: string[];
   breakdown: PriceBreakdown;
   capturedAt: string;
+  /** Packages bought together with this plan in one registration (e.g. personal training on top of a membership). */
+  addOns?: PlanSnapshot[];
 }
 
 function arr(s: string): string[] {
@@ -81,4 +83,15 @@ export function snapshotOf(p: PlanDTO): PlanSnapshot {
 export function parseSnapshot(s: string | null | undefined): PlanSnapshot | null {
   if (!s) return null;
   try { return JSON.parse(s) as PlanSnapshot; } catch { return null; }
+}
+
+/** "3 Months + Standard PT" for a registration that bundles packages; otherwise the plan name. */
+export function planTitle(s: Pick<PlanSnapshot, 'name' | 'addOns'> | null | undefined): string {
+  if (!s) return '—';
+  return [s.name, ...(s.addOns ?? []).map((a) => a.name)].join(' + ');
+}
+
+/** Last day covered by the plan and any add-on packages bought with it. */
+export function snapshotExpiry(start: string, s: Pick<PlanSnapshot, 'duration' | 'durationUnit' | 'addOns'>): string {
+  return [s, ...(s.addOns ?? [])].map((p) => computeExpiry(start, p.duration, p.durationUnit as DurationUnit)).sort().pop()!;
 }

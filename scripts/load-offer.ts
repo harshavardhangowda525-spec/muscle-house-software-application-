@@ -33,7 +33,9 @@ process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
   await reorderPlans([...ids, ...others.map((o) => o.id)], owner.id);
 
   const s = await getSettings();
-  await saveSettings({ ...s, promo: s.promo.title ? s.promo : OFFER_SETTINGS.promo });
+  // The earlier offer headline mentioned the New Year; replace it only if the owner has not changed it.
+  const oldHeadline = s.welcomeHeadline === 'Your fitness. Your new year.';
+  await saveSettings({ ...s, promo: s.promo.title ? s.promo : OFFER_SETTINGS.promo, ...(oldHeadline ? { welcomeHeadline: OFFER_SETTINGS.welcomeHeadline } : {}) });
   console.log(`[Gym OS] Offer banner: "${(await getSettings()).promo.title}". Change it any time in Admin → Settings.`);
   await prisma.$disconnect();
 })().catch((e) => {

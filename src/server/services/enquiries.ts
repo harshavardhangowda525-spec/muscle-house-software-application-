@@ -36,13 +36,9 @@ export async function createKioskEnquiry(input: unknown) {
   const existing = await prisma.enquiry.findUnique({ where: { submissionKey: v.submissionKey }, include: { customer: true } });
   if (existing) return { enquiryReference: existing.enquiryReference, firstName: existing.customer.fullName.split(' ')[0], enquiryId: existing.id, duplicateSubmission: true };
 
-  const terms = await getActiveTerms();
-  // Whenever terms are published, an enquiry can only be saved after the customer accepts them.
-  if (terms && !v.acceptTerms) throw new AppError('Please read and accept the gym terms and conditions to continue.', 422, 'TERMS_REQUIRED');
-  if (terms && v.termsVersionId !== terms.id) throw new AppError('The gym terms were updated while you were reading. Please review the latest version.', 409, 'TERMS_CHANGED');
-  if (!terms && settings.enquiry.requireTermsAcceptance) {
-    throw new AppError('Enquiries are paused until the gym publishes its terms. Please ask at reception.', 409, 'TERMS_NOT_CONFIGURED');
-  }
+  // Enquiries are saved without a terms step (the gym's choice): terms are accepted when the customer joins.
+  // An acceptance sent by an older kiosk screen is still recorded, but only for the current version.
+  const terms = v.acceptTerms && v.termsVersionId ? await getActiveTerms() : null;
 
   const result = await writeTx(async (tx) => {
     let snapshot: string | null = null;
@@ -61,7 +57,7 @@ export async function createKioskEnquiry(input: unknown) {
         leadSource: v.leadSource ?? null, wantsPersonalTraining: v.wantsPersonalTraining, comments: v.comments ?? null,
       },
     });
-    if (terms && v.termsVersionId) {
+    if (terms && v.termsVersionId === terms.id) {
       await recordAcceptance(tx, { customerId: customer.id, termsVersionId: v.termsVersionId, context: 'ENQUIRY', enquiryId: enquiry.id });
     }
     await audit({ action: 'ENQUIRY_CREATED', entityType: 'Enquiry', entityId: enquiry.id, summary: `${ref} via kiosk` }, tx);

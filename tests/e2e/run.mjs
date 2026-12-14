@@ -42,22 +42,40 @@ await step('Kiosk welcome screen shows three actions and footer', async () => {
   await expectVisible(k.getByRole('button', { name: /Enquiry/i }), 'enquire');
   await expectVisible(k.getByRole('button', { name: /Already enquired/i }), 'returning');
   await expectVisible(k.getByText('Powered by Infinity Web & Apps'), 'footer');
+  if ((await k.getByRole('button', { name: /Join the gym/i }).getAttribute('aria-current')) !== 'true') throw new Error('Join the gym is not highlighted by default');
+  if (!(await k.getByTestId('welcome-scenes').count())) throw new Error('Background images missing');
+  if (/new year fitness offer/i.test(await k.locator('body').innerText())) throw new Error('New Year offer title still on the home page');
   await k.screenshot({ path: path.join(SHOTS, '01-welcome.png') });
 });
 
-await step('New membership: plan → details (validation) → check details → terms → UPI payment → I have paid', async () => {
+await step('New membership + PT together: every field filled → check details → terms → UPI payment → I have paid', async () => {
   await k.getByRole('button', { name: /Join the gym/i }).click();
   await expectVisible(k.getByText(/Gym membership plans/i), 'plans');
   await expectVisible(k.getByText(/Personal training/i), 'PT section');
-  await k.screenshot({ path: path.join(SHOTS, '02-plans.png') });
   await selectPlan(k, 1);
+  await k.getByRole('button', { name: /Add to membership/ }).click();
+  await expectVisible(k.getByText(/Selected · total/), 'membership + PT selected together');
+  await k.screenshot({ path: path.join(SHOTS, '02-plans.png') });
   await cont(k).click();
+  await expectVisible(k.getByLabel('Purchase date'), 'purchase date');
   await cont(k).click();
   await expectVisible(k.getByText('Enter your full name'), 'inline validation');
+  await expectVisible(k.getByText(/highlighted field/), 'validation banner');
   await k.screenshot({ path: path.join(SHOTS, '03-details-errors.png') });
   await fillDetails(k, 'Test Member', phone());
+  await k.locator('#email').fill('member@example.com');
+  await k.locator('#dob').fill('1995-06-15');
+  await k.locator('#address').fill('12, 27th Main, HSR Layout, Bengaluru');
+  await k.locator('#ecName').fill('Ravi Kumar');
+  await k.locator('#ecPhone').fill('9876501234');
+  await k.getByRole('button', { name: 'Other', exact: true }).click();
+  if ((await k.locator('#ecRel').inputValue()) !== 'Other') throw new Error('"Other" relationship chip did not fill the field');
+  await k.screenshot({ path: path.join(SHOTS, '03b-details-filled.png'), fullPage: true });
   await cont(k).click();
   await expectVisible(k.getByText(/Check your/i), 'check details');
+  await expectVisible(k.getByText(/Your plan \+ package/i), 'both plans on the summary');
+  await expectVisible(k.getByText('Purchase date'), 'purchase date on review');
+  await k.screenshot({ path: path.join(SHOTS, '03c-review.png') });
   await k.getByRole('button', { name: /Looks good/ }).click();
   const accept = k.getByRole('button', { name: /Accept & continue/ });
   await expectVisible(accept, 'terms');
@@ -72,6 +90,7 @@ await step('New membership: plan → details (validation) → check details → 
   await expectVisible(k.getByRole('radio', { name: /Cash/ }), 'cash option');
   await expectVisible(k.getByRole('img', { name: /UPI QR code/ }), 'QR');
   memberRef = (await k.getByText(/GYM-MEM-\d{4}-\d{4}/).first().textContent()).match(/GYM-MEM-\d{4}-\d{4}/)[0];
+  await expectVisible(k.getByText(/\+ Standard PT/).first(), 'payment covers membership + PT');
   await k.screenshot({ path: path.join(SHOTS, '05-payment.png') });
   await k.getByRole('button', { name: 'I have paid' }).click();
   await expectVisible(k.getByText(/Thank you,/i), 'thank you');
@@ -94,7 +113,7 @@ await step('Session isolation: previous customer data is cleared', async () => {
   await expectVisible(k.getByRole('button', { name: /Join the gym/i }), 'welcome');
 });
 
-await step('Enquiry: requirement form (no prices) → price list pop-up → terms → reference shown (optional)', async () => {
+await step('Enquiry: requirement form (no prices) → price list pop-up → submit (no terms step) → reference shown (optional)', async () => {
   enquiryPhone = phone();
   await k.getByRole('button', { name: /Enquiry/i }).click();
   await expectVisible(k.getByText(/Tell us about your/i), 'requirement form first');
@@ -118,10 +137,8 @@ await step('Enquiry: requirement form (no prices) → price list pop-up → term
   await k.locator('#rq-pt').getByRole('radio', { name: 'Yes', exact: true }).click();
   await k.locator('#rq-comments').fill('Prefers morning slots');
   await k.screenshot({ path: path.join(SHOTS, '07-requirement.png') });
-  await cont(k).click();
-  await k.getByRole('checkbox').check();
-  await k.getByRole('button', { name: /Accept & submit/ }).click();
-  await expectVisible(k.getByText(/Your reference ID · optional/i), 'enquiry done');
+  await k.getByRole('button', { name: /Submit enquiry/ }).click();
+  await expectVisible(k.getByText(/Your reference ID · optional/i), 'enquiry done (no terms step)');
   enquiryRef = (await k.getByText(/GYM-ENQ-\d{4}-\d{4}/).first().textContent()).match(/GYM-ENQ-\d{4}-\d{4}/)[0];
   await k.screenshot({ path: path.join(SHOTS, '08-enquiry-done.png') });
   await k.getByRole('button', { name: 'Done' }).click();
@@ -147,7 +164,10 @@ await step('Returning customer: mobile number only → details prefilled → car
   if (name !== 'Enquiry Person') throw new Error('Details not prefilled: ' + name);
   await cont(k).click();
   await k.getByRole('button', { name: /Looks good/ }).click();
-  await expectVisible(k.getByText(/How would you like to pay/i), 'payment (terms already accepted)');
+  // Enquiries skip terms, so they are accepted now, when joining.
+  await k.getByRole('checkbox').check();
+  await k.getByRole('button', { name: /Accept & continue/ }).click();
+  await expectVisible(k.getByText(/How would you like to pay/i), 'payment');
   await k.getByRole('radio', { name: /Card/ }).click();
   await k.getByRole('button', { name: /Pay at front desk/ }).click();
   await expectVisible(k.getByText(/head to the/i), 'pay at desk');
