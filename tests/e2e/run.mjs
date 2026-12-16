@@ -57,7 +57,7 @@ await step('New membership + PT together: every field filled → check details �
   await expectVisible(k.getByText(/Selected · total/), 'membership + PT selected together');
   await k.screenshot({ path: path.join(SHOTS, '02-plans.png') });
   await cont(k).click();
-  await expectVisible(k.getByLabel('Purchase date'), 'purchase date');
+  await expectVisible(k.getByLabel('Membership purchased date'), 'purchase date');
   await cont(k).click();
   await expectVisible(k.getByText('Enter your full name'), 'inline validation');
   await expectVisible(k.getByText(/highlighted field/), 'validation banner');
@@ -94,6 +94,7 @@ await step('New membership + PT together: every field filled → check details �
   await k.screenshot({ path: path.join(SHOTS, '05-payment.png') });
   await k.getByRole('button', { name: 'I have paid' }).click();
   await expectVisible(k.getByText(/Thank you,/i), 'thank you');
+  await expectVisible(k.getByTestId('thanks-note').getByText(/Thank you for taking the gym membership at Muscle House/), 'membership thank-you note');
   await k.getByLabel(/UPI transaction ID/).fill('UTR998877665544');
   await k.getByRole('button', { name: 'Save' }).click();
   await expectVisible(k.getByText('Transaction ID saved'), 'txn saved');
@@ -162,6 +163,10 @@ await step('Returning customer: mobile number only → details prefilled → car
   await cont(k).click();
   const name = await k.locator('#fullName').inputValue();
   if (name !== 'Enquiry Person') throw new Error('Details not prefilled: ' + name);
+  // Email, date of birth and address are required to join (not asked on the enquiry form).
+  await k.locator('#email').fill('enquiry.person@example.com');
+  await k.locator('#dob').fill('1998-02-20');
+  await k.locator('#address').fill('Sector 2, HSR Layout, Bengaluru');
   await cont(k).click();
   await k.getByRole('button', { name: /Looks good/ }).click();
   // Enquiries skip terms, so they are accepted now, when joining.

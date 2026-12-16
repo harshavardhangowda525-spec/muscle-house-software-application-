@@ -291,7 +291,7 @@ export default function KioskApp() {
           <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitRequirement(); }} noValidate>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="flex flex-col gap-1.5">
-                <H1>Tell us about your <span className="lime-text">requirement</span></H1>
+                <H1>Make an <span className="lime-text">enquiry</span></H1>
                 <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
               </div>
               {cfg.plans.length > 0 && (
@@ -326,7 +326,7 @@ export default function KioskApp() {
           <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitDetails(); }} noValidate>
             <div className="flex flex-col gap-1.5">
               <Eyebrow className="!text-accent">Join the gym</Eyebrow>
-              <H1>{s.flow === 'continue' ? <>Confirm your <span className="lime-text">details</span></> : <>Your personal <span className="lime-text">details</span></>}</H1>
+              <H1>{s.flow === 'continue' ? <>Confirm your <span className="lime-text">details</span></> : <>Tell us about <span className="lime-text">you</span></>}</H1>
               <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
             </div>
             <DetailsForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} startDate={s.startDate}

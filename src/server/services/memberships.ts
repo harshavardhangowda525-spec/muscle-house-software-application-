@@ -181,6 +181,7 @@ export async function getPaymentScreen(membershipId: string) {
     duration: snap ? { n: snap.duration, unit: snap.durationUnit } : null,
     payablePaise: m.payableAmountPaise,
     gymName: settings.gymName,
+    contactPhone: settings.contactPhone,
     payeeName: pay.payeeName || settings.gymName,
     instructions: pay.instructions,
     status: m.membershipStatus,

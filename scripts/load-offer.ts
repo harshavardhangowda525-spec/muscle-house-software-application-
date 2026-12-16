@@ -1,5 +1,5 @@
 import { loadDotEnv, fail, flag } from './_common';
-import { OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
+import { OFFER_FORM_FIELDS, OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
 
 /**
  * Loads the Muscle House New Year Fitness Offer (4 membership plans) and the Standard PT
@@ -33,10 +33,20 @@ process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
   await reorderPlans([...ids, ...others.map((o) => o.id)], owner.id);
 
   const s = await getSettings();
-  // The earlier offer headline mentioned the New Year; replace it only if the owner has not changed it.
-  const oldHeadline = s.welcomeHeadline === 'Your fitness. Your new year.';
-  await saveSettings({ ...s, promo: s.promo.title ? s.promo : OFFER_SETTINGS.promo, ...(oldHeadline ? { welcomeHeadline: OFFER_SETTINGS.welcomeHeadline } : {}) });
-  console.log(`[Gym OS] Offer banner: "${(await getSettings()).promo.title}". Change it any time in Admin → Settings.`);
+  // Earlier offer texts (New Year headline etc.) are replaced only if the owner has not changed them.
+  const OLD_HEADLINES = ['Your fitness. Your new year.', 'Your fitness starts here.', 'Stronger starts today.'];
+  const OLD_MESSAGES = ['Join in a few minutes, tell us what you are looking for, or pick up where you left off.', 'Explore our memberships, register in a few minutes, or pick up where you left off.'];
+  await saveSettings({
+    ...s,
+    // The gym no longer wants the New Year offer banner anywhere on the kiosk.
+    promo: s.promo.title === 'New Year Fitness Offer' ? { title: '', tagline: '' } : s.promo,
+    welcomeHeadline: OLD_HEADLINES.includes(s.welcomeHeadline) ? OFFER_SETTINGS.welcomeHeadline : s.welcomeHeadline,
+    welcomeMessage: OLD_MESSAGES.includes(s.welcomeMessage) ? OFFER_SETTINGS.welcomeMessage : s.welcomeMessage,
+    contactPhone: !s.contactPhone || s.contactPhone === '[Demo phone]' ? OFFER_SETTINGS.contactPhone : s.contactPhone,
+    // The gym asked for email, date of birth, address and start date to be required on the join form.
+    formFields: OFFER_FORM_FIELDS,
+  });
+  console.log(`[Gym OS] Offer banner: ${(await getSettings()).promo.title || 'none'}. Change it any time in Admin → Settings.`);
   await prisma.$disconnect();
 })().catch((e) => {
   const msg = (e as Error).message;

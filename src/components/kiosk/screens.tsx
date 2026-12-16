@@ -56,25 +56,6 @@ export function offerFacts(cfg: KioskConfig) {
   return { members, pt, minPrice, maxSave };
 }
 
-function Ticker({ cfg }: { cfg: KioskConfig }) {
-  const { members, pt, minPrice, maxSave } = offerFacts(cfg);
-  const items = [
-    maxSave > 0 ? `Save up to ${formatINR(maxSave)}` : '',
-    ...members.filter((p) => p.badge).map((p) => `${p.badge.replace(/^\+\s*/, '')} on ${durationLabel(p.duration, p.durationUnit).toLowerCase()} membership`),
-    minPrice ? `Memberships from ${formatINR(minPrice)}` : '',
-    ...pt.map((p) => `${p.name}${p.sessions ? ` · ${p.sessions} sessions` : ''} · ${formatINR(p.breakdown.payableAmountPaise)}`),
-  ].filter(Boolean).map((x) => x.toUpperCase());
-  if (items.length < 2) return null;
-  const row = items.flatMap((x, i) => [<span key={'t' + i}>{x}</span>, <span key={'s' + i} className="opacity-60">★</span>]);
-  return (
-    <div className="relative -mx-6 -mt-6 mb-1 flex h-11 items-center overflow-hidden bg-gradient-to-r from-gold-deep via-gold to-gold-deep text-gold-ink md:-mx-16 md:-mt-10" aria-hidden="true">
-      <div className="ticker-track gap-10 whitespace-nowrap pl-10 font-display text-xl font-extrabold tracking-[0.08em]">
-        <span className="flex gap-10">{row}</span><span className="flex gap-10">{row}</span>
-      </div>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ Welcome
 export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: KioskConfig; onJoin: () => void; onEnquire: () => void; onReturning: () => void }) {
   const b = cfg.branding;
@@ -97,7 +78,6 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
   return (
     <Screen className="relative overflow-hidden !py-10 md:!px-16">
       <WelcomeScenes />
-      <Ticker cfg={cfg} />
       <motion.svg aria-hidden="true" viewBox="0 0 760 760" className="pointer-events-none absolute -right-60 top-6 h-[820px] w-[820px] text-gold opacity-[0.14]"
         animate={{ rotate: 360 }} transition={{ duration: 120, repeat: Infinity, ease: 'linear' }}>
         {[370, 290, 210].map((r, i) => <circle key={r} cx="380" cy="380" r={r} fill="none" stroke="currentColor" strokeWidth={i === 1 ? 1 : 2} strokeDasharray={i === 1 ? '4 14' : undefined} />)}
@@ -320,34 +300,35 @@ function PTCard({ plan, selected, enquiry, withMembership, onSelect }: { plan: P
     plan.description ? { k: 'Frequency', v: plan.description } : null,
   ].filter(Boolean) as { k: string; v: string }[];
   return (
-    <motion.div variants={rise} className={`glass relative grid gap-6 overflow-hidden rounded-[30px] p-7 lg:grid-cols-[1.05fr_1.3fr_auto] ${selected ? 'ring-lime shadow-[0_30px_70px_-24px_rgb(var(--accent)/0.55)]' : ''}`}>
+    <motion.div variants={rise} className={`glass relative grid gap-8 overflow-hidden rounded-[30px] p-9 lg:grid-cols-[1.1fr_1.2fr_auto] ${selected ? 'ring-lime shadow-[0_30px_70px_-24px_rgb(var(--accent)/0.55)]' : ''}`}>
       <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
       <SelectedTick on={selected} />
       <div className="relative flex flex-col gap-3">
         <Eyebrow className="!text-accent">Personal training package</Eyebrow>
-        <div className="font-display text-[40px] font-extrabold uppercase leading-none">{plan.name}</div>
+        <div className="font-display text-[60px] font-extrabold uppercase leading-none">{plan.name}</div>
         <div className="flex flex-wrap gap-2.5">
           {stats.map((s) => (
             <div key={s.k} className="rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5">
-              <div className="font-display text-[28px] font-extrabold leading-none">{s.v}</div>
+              <div className="font-display text-[34px] font-extrabold leading-none">{s.v}</div>
               <div className="mt-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-fog-500">{s.k}</div>
             </div>
           ))}
         </div>
-        <div className="mt-1 flex items-baseline gap-3">
-          <span className="font-display text-[56px] font-extrabold leading-none lime-text"><CountUp paise={b.payableAmountPaise} /></span>
-          {b.discountPaise > 0 && <span className="text-lg text-fog-600 line-through">{formatINR(wasPaise(plan))}</span>}
+        {b.discountPaise > 0 && <div className="mt-2 text-xl text-fog-600 line-through">{formatINR(wasPaise(plan))}</div>}
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span className="font-display text-[76px] font-extrabold leading-none lime-text"><CountUp paise={b.payableAmountPaise} /><span className="text-[0.4em] text-fog-500">/-</span></span>
+          {b.discountPaise > 0 && <span className="rounded-lg bg-[#7FA82A]/20 px-3 py-1 text-sm font-extrabold uppercase tracking-wide text-[#B7E35A]">Save {formatINR(b.discountPaise)}</span>}
         </div>
         <div className="text-sm text-fog-500">{perMonthText(plan)}</div>
       </div>
-      <ul className="relative grid content-start gap-x-6 gap-y-2.5 sm:grid-cols-2">
+      <ul className="relative flex flex-col content-start gap-3.5">
         {planItems(plan).map((x) => (
-          <li key={x} className="flex gap-2.5 text-[15px] leading-snug text-fog-200"><Icon name="check" className="mt-0.5 h-[18px] w-[18px] flex-none text-accent" stroke={3} />{x}</li>
+          <li key={x} className="flex gap-3 text-[19px] leading-snug text-fog-100"><Icon name="check" className="mt-0.5 h-6 w-6 flex-none text-accent" stroke={3} />{x}</li>
         ))}
       </ul>
       <div className="relative flex flex-col justify-between gap-3 lg:w-[230px]">
         <motion.button type="button" onClick={onSelect} aria-pressed={selected} whileTap={{ scale: 0.96 }}
-          className={`flex h-[64px] items-center justify-center gap-2 rounded-2xl text-lg font-bold ${selected ? 'bg-accent text-ink-950' : 'sheen bg-white/[0.08] text-fog-100'}`}>
+          className={`flex h-[76px] items-center justify-center gap-2 rounded-2xl text-xl font-bold ${selected ? 'bg-accent text-ink-950' : 'sheen bg-white/[0.08] text-fog-100'}`}>
           {selected ? <><Icon name="check" className="h-5 w-5" stroke={3} /> {enquiry ? 'Interested' : withMembership ? 'Added' : 'Selected'}</> : enquiry ? 'I’m interested' : withMembership ? '+ Add to membership' : 'Select package'}
         </motion.button>
         {plan.conditions.length > 0 && (
@@ -548,26 +529,26 @@ export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate,
   return (
     <div className="flex flex-col gap-5">
       <Panel title="Personal details" icon="user">
-        <KField id="fullName" label="Full name" required value={details.fullName} onChange={set('fullName')} error={errors.fullName} autoComplete="name" />
-        <KField id="phone" label="Mobile number" required value={details.phone} onChange={(v) => set('phone')(digits11(v))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
-        {f.email.enabled && <KField id="email" label={FIELD_LABELS.email} required={req('email')} optional={!req('email')} value={details.email} onChange={set('email')} error={errors.email} type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" />}
+        <KField id="fullName" label="Name" required value={details.fullName} onChange={set('fullName')} error={errors.fullName} autoComplete="name" />
+        <KField id="phone" label="Contact number" required value={details.phone} onChange={(v) => set('phone')(digits11(v))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
+        {f.email.enabled && <KField id="email" label="Email ID" required={req('email')} optional={!req('email')} value={details.email} onChange={set('email')} error={errors.email} type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" />}
+        {f.dateOfBirth.enabled && <KField id="dob" label={FIELD_LABELS.dateOfBirth} required={req('dateOfBirth')} optional={!req('dateOfBirth')} value={details.dateOfBirth} onChange={set('dateOfBirth')} error={errors.dateOfBirth} type="date" max={addDays(today, -1)} min="1920-01-01" />}
+        <KField id="purchaseDate" label="Membership purchased date" required value={formatDate(today)} readOnly />
+        {f.preferredStartDate.enabled && <KField id="start" label={FIELD_LABELS.preferredStartDate} required={req('preferredStartDate')} optional={!req('preferredStartDate')} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} />}
+        {f.address.enabled && <KField id="address" className="md:col-span-2" label={FIELD_LABELS.address} required={req('address')} optional={!req('address')} value={details.address} onChange={set('address')} error={errors.address} autoComplete="street-address" />}
         {f.gender.enabled && (
-          <FieldShell id="gender" label="Gender" required={req('gender')} optional={!req('gender')} error={errors.gender}>
+          <FieldShell id="gender" label="Gender" required={req('gender')} optional={!req('gender')} error={errors.gender} className="md:col-span-2">
             <Segmented id="gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
           </FieldShell>
         )}
-        <KField id="purchaseDate" label="Purchase date" value={formatDate(today)} readOnly />
-        {f.dateOfBirth.enabled && <KField id="dob" label={FIELD_LABELS.dateOfBirth} required={req('dateOfBirth')} optional={!req('dateOfBirth')} value={details.dateOfBirth} onChange={set('dateOfBirth')} error={errors.dateOfBirth} type="date" max={addDays(today, -1)} min="1920-01-01" />}
-        {f.preferredStartDate.enabled && <KField id="start" label={FIELD_LABELS.preferredStartDate} required={req('preferredStartDate')} optional={!req('preferredStartDate')} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} />}
-        {f.address.enabled && <KField id="address" className="md:col-span-2" label={FIELD_LABELS.address} required={req('address')} optional={!req('address')} value={details.address} onChange={set('address')} error={errors.address} autoComplete="street-address" />}
       </Panel>
       {emergency && (
-        <Panel title="Emergency contact" icon="users" delay={0.08}>
-          {f.emergencyContactName.enabled && <KField id="ecName" label="Name" required={req('emergencyContactName')} optional={!req('emergencyContactName')} value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} />}
-          {f.emergencyContactPhone.enabled && <KField id="ecPhone" label="Mobile number" required={req('emergencyContactPhone')} optional={!req('emergencyContactPhone')} value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(digits11(v))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" />}
+        <Panel title="Emergency contact (optional)" icon="users" delay={0.08}>
+          {f.emergencyContactName.enabled && <KField id="ecName" label="Contact name" required={req('emergencyContactName')}  value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} />}
+          {f.emergencyContactPhone.enabled && <KField id="ecPhone" label="Contact number" required={req('emergencyContactPhone')}  value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(digits11(v))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" />}
           {f.emergencyContactRelation.enabled && (
             <div className="flex flex-col gap-3 md:col-span-2">
-              <KField id="ecRel" label="Relationship" required={req('emergencyContactRelation')} optional={!req('emergencyContactRelation')} value={details.emergencyContactRelation} onChange={(v) => set('emergencyContactRelation')(v.slice(0, 40))} error={errors.emergencyContactRelation} placeholder="e.g. Father" />
+              <KField id="ecRel" label="Relationship" required={req('emergencyContactRelation')}  value={details.emergencyContactRelation} onChange={(v) => set('emergencyContactRelation')(v.slice(0, 40))} error={errors.emergencyContactRelation} placeholder="e.g. Father" />
               <div className="flex flex-wrap gap-2">
                 {RELATIONS.map((r) => (
                   <motion.button key={r} type="button" whileTap={{ scale: 0.94 }} onClick={() => set('emergencyContactRelation')(r)}
@@ -602,25 +583,25 @@ export function RequirementForm({ cfg, details, setDetails, req, setReq, errors 
   const members = cfg.plans.filter((p) => !isPT(p));
   return (
     <Panel title="Your requirement" icon="chat">
-      <KField id="rq-name" label="Name" required value={details.fullName} onChange={(v) => setDetails({ ...details, fullName: v })} error={errors.fullName} autoComplete="name" />
-      <KField id="rq-phone" label="Contact number" required value={details.phone} onChange={(v) => setDetails({ ...details, phone: digits11(v) })} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
-      <KSelect id="rq-plan" label="Gym membership" value={req.planId} onChange={(v) => setReq({ ...req, planId: v })} placeholder="Not decided yet"
+      <KSelect id="rq-plan" label="Select the membership plan" value={req.planId} onChange={(v) => setReq({ ...req, planId: v })} placeholder="Not decided yet"
         options={members.map((p) => ({ value: p.id, label: p.name }))} />
-      <KSelect id="rq-source" label="How did you hear about us?" value={req.leadSource} onChange={(v) => setReq({ ...req, leadSource: v })} placeholder="Choose one"
-        options={cfg.leadSources.map((s) => ({ value: s, label: s }))} />
-      <KField id="rq-date" label="Enquiry date" value={formatDate(todayISO())} readOnly />
-      <FieldShell id="rq-gender" label="Gender" required error={errors.gender}>
-        <Segmented id="rq-gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
-      </FieldShell>
       <FieldShell id="rq-pt" label="Personal training" required error={errors.wantsPT}>
         <Segmented id="rq-pt" value={req.wantsPT} options={[{ value: 'yes', label: 'Yes', icon: 'whistle' }, { value: 'no', label: 'No' }]} onChange={(v) => setReq({ ...req, wantsPT: v })} invalid={!!errors.wantsPT} />
       </FieldShell>
-      <FieldShell id="rq-comments" label="Any comments or requirements" optional error={errors.comments} className="md:col-span-2">
+      <KField id="rq-name" label="Name" required value={details.fullName} onChange={(v) => setDetails({ ...details, fullName: v })} error={errors.fullName} autoComplete="name" />
+      <KField id="rq-phone" label="Mobile number" required value={details.phone} onChange={(v) => setDetails({ ...details, phone: digits11(v) })} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
+      <KField id="rq-date" label="Date" required value={formatDate(todayISO())} readOnly />
+      <FieldShell id="rq-gender" label="Gender" required error={errors.gender}>
+        <Segmented id="rq-gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
+      </FieldShell>
+      <FieldShell id="rq-comments" label="Any comments / any specific requirement" optional error={errors.comments} className="md:col-span-2">
         <textarea id="rq-comments" value={req.comments} onChange={(e) => setReq({ ...req, comments: e.target.value.slice(0, 500) })} rows={2}
           placeholder="e.g. weight loss, evening timings, an injury we should know about"
           className="min-h-[88px] w-full resize-none rounded-[14px] border border-white/10 bg-black/30 px-5 py-4 text-xl text-fog-100 outline-none focus:border-accent" />
         <span className="self-end text-xs text-fog-600">{req.comments.length}/500</span>
       </FieldShell>
+      <KSelect id="rq-source" label="How did you hear about us? (optional)" value={req.leadSource} onChange={(v) => setReq({ ...req, leadSource: v })} placeholder="Choose one"
+        options={cfg.leadSources.map((src) => ({ value: src, label: src }))} />
     </Panel>
   );
 }
