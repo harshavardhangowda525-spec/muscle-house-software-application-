@@ -5,7 +5,7 @@ import { prisma } from '@/server/db';
 import { MEMBERSHIP_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels';
 import { formatDate } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
-import { parseSnapshot } from '@/lib/plan';
+import { parseSnapshot, planTitle } from '@/lib/plan';
 import { Empty, PageHeader, Pagination, Pill, TableBox, Td, Th } from '@/components/admin/ui';
 
 export default async function MembersPage({ searchParams }: { searchParams: Record<string, string | undefined> }) {
@@ -48,7 +48,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Reco
               <Td className="whitespace-nowrap font-semibold">{m.membershipReference}</Td>
               <Td>{m.customer.fullName}</Td>
               <Td className="whitespace-nowrap text-fog-300">+91 {m.customer.phone}</Td>
-              <Td>{parseSnapshot(m.planSnapshot)?.name ?? '—'}</Td>
+              <Td>{planTitle(parseSnapshot(m.planSnapshot))}</Td>
               <Td className="whitespace-nowrap">{formatINR(m.payableAmountPaise)}</Td>
               <Td>{m.payments[0] ? <Pill status={m.payments[0].status} label={PAYMENT_STATUS_LABEL[m.payments[0].status]} /> : '—'}</Td>
               <Td className="whitespace-nowrap text-fog-300">{formatDate(m.startDate)}</Td>

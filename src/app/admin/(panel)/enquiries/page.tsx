@@ -46,9 +46,9 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Re
         <button className="btn-primary h-11 px-5 text-sm">Apply</button>
         <Link href="/admin/enquiries" className="btn-ghost h-11 px-4 text-sm">Reset</Link>
       </form>
-      <TableBox minWidth={980}>
+      <TableBox minWidth={1120}>
         <thead><tr>
-          <Th>{sortLink('reference', 'Reference')}</Th><Th>{sortLink('name', 'Customer')}</Th><Th>Mobile</Th><Th>Interested plan</Th>
+          <Th>{sortLink('reference', 'Reference')}</Th><Th>{sortLink('name', 'Customer')}</Th><Th>Mobile</Th><Th>Interested plan</Th><Th>PT</Th><Th>Source</Th>
           <Th>{sortLink('createdAt', 'Enquired')}</Th><Th>Status</Th><Th>{sortLink('updatedAt', 'Updated')}</Th><Th><span className="sr-only">Actions</span></Th>
         </tr></thead>
         <tbody>
@@ -58,6 +58,8 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Re
               <Td>{e.customer.fullName}{e.customer.possibleDuplicate && <span className="ml-2 rounded bg-[#2A2410] px-1.5 py-0.5 text-[11px] text-[#F2D36B]">Possible duplicate</span>}</Td>
               <Td className="whitespace-nowrap text-fog-300">{maskPhone(e.customer.normalizedPhone)}</Td>
               <Td>{e.interestedPlan?.name ?? '—'}</Td>
+              <Td>{e.wantsPersonalTraining ? <span className="rounded bg-[#24300F] px-1.5 py-0.5 text-[11px] font-semibold text-accent">PT</span> : <span className="text-fog-600">—</span>}</Td>
+              <Td className="whitespace-nowrap text-fog-300">{e.leadSource ?? '—'}</Td>
               <Td className="whitespace-nowrap text-fog-300">{formatDate(e.createdAt.toISOString().slice(0, 10))}</Td>
               <Td><Pill status={e.status} label={ENQUIRY_STATUS_LABEL[e.status]} /></Td>
               <Td className="whitespace-nowrap text-fog-600">{formatDateTime(e.updatedAt)}</Td>
