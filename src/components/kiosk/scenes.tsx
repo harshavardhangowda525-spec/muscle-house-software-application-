@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 
 /**
- * Welcome-screen background: gym scenes drawn in SVG (barbell rack, dumbbell rack, kettlebells)
- * that slowly drift and cross-fade. Bundled with the app, so the kiosk needs no internet.
+ * Welcome-screen background: gym photos that slowly zoom and cross-fade.
+ * Bundled with the app, so the kiosk needs no internet.
  */
 const W = 1600, H = 1000;
 
@@ -124,7 +124,14 @@ function KettlebellScene() {
   );
 }
 
-const SCENES = [BarbellScene, DumbbellScene, KettlebellScene];
+/** Gym photos (free-licence stock photos, bundled with the app). Replace the files in public/kiosk/ with the gym's own. */
+const PHOTOS = ['/kiosk/gym-1.jpg', '/kiosk/gym-2.jpg', '/kiosk/gym-3.jpg'];
+const SCENES = PHOTOS.map((src) => function Photo() {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />;
+});
+/** Drawn scenes kept as a fallback for a gym that prefers no photos. */
+export const DRAWN_SCENES = [BarbellScene, DumbbellScene, KettlebellScene];
 
 export function WelcomeScenes({ seconds = 8 }: { seconds?: number }) {
   const [i, setI] = useState(0);
@@ -136,7 +143,7 @@ export function WelcomeScenes({ seconds = 8 }: { seconds?: number }) {
   return (
     <div aria-hidden="true" data-testid="welcome-scenes" className="pointer-events-none absolute inset-0 -z-0 overflow-hidden">
       <AnimatePresence initial={false}>
-        <motion.div key={i} className="absolute inset-0" initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: 0.3, scale: 1 }} exit={{ opacity: 0 }}
+        <motion.div key={i} className="absolute inset-0" initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: 0.55, scale: 1 }} exit={{ opacity: 0 }}
           transition={{ opacity: { duration: 1.6 }, scale: { duration: seconds + 2, ease: 'linear' } }}>
           <Scene />
         </motion.div>
