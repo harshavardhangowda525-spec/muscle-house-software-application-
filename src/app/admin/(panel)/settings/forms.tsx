@@ -129,7 +129,6 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
             onChange={(e) => set('enquiry', { ...s.enquiry, leadSources: e.target.value.split('\n').map((x) => x.slice(0, 40)).filter((x, i, a) => x.trim() || i === a.length - 1).slice(0, 20) })}
             onBlur={() => set('enquiry', { ...s.enquiry, leadSources: s.enquiry.leadSources.map((x) => x.trim()).filter(Boolean) })} />
         </F>
-        <Toggle label="Pause kiosk enquiries until official terms are published (once terms are published, every enquiry and registration must accept them)" checked={s.enquiry.requireTermsAcceptance} onChange={(v) => set('enquiry', { ...s.enquiry, requireTermsAcceptance: v })} />
       </Section>
 
       <Section title="Minors" sub="Only enable if the gym accepts members under the age below. Date of birth must be shown on the form for age checks to work.">

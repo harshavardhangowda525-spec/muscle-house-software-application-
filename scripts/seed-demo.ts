@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { loadDotEnv, migrateDeploy, fail, flag } from './_common';
-import { OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
+import { OFFER_FORM_FIELDS, OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
 
 /**
  * Demonstration data — clearly labelled, fictitious people, sample prices.
@@ -50,7 +50,7 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
 
   await saveSettings({
     ...s0, ...OFFER_SETTINGS, demoMode: true, gymName: 'Muscle House', referencePrefix: 'GYM', address: 'Gym & Fitness Center · HSR Layout, Sector 2, Bengaluru',
-    contactPhone: '[Demo phone]', pdfFooterNote: 'DEMONSTRATION DATA', payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Muscle House' },
+    pdfFooterNote: 'DEMONSTRATION DATA', payment: { ...s0.payment, mode: 'UPI_ID', upiId: 'demo-gym@upi', payeeName: 'Muscle House' },
   });
 
   let adminId = (await prisma.adminUser.findFirst({ where: { role: 'OWNER' } }))?.id;
@@ -75,7 +75,7 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
   const key = () => crypto.randomBytes(16).toString('hex');
   const details = (i: number) => ({
     fullName: PEOPLE[i % PEOPLE.length], phone: `90000${String(10000 + i).slice(-5)}`, gender: i % 2 ? 'FEMALE' : 'MALE', dateOfBirth: `199${i % 10}-0${(i % 9) + 1}-1${i % 9}`,
-    email: `demo${i}@example.com`, emergencyContactName: 'Demo Contact', emergencyContactPhone: '9000099999', emergencyContactRelation: ['Father', 'Mother', 'Spouse', 'Sister'][i % 4],
+    email: `demo${i}@example.com`, address: 'HSR Layout, Bengaluru', emergencyContactName: 'Demo Contact', emergencyContactPhone: '9000099999', emergencyContactRelation: ['Father', 'Mother', 'Spouse', 'Sister'][i % 4],
   });
   const memberPlans = plans.filter((p) => p.category === 'MEMBERSHIP');
   const SOURCES = ['Walk-in', 'Instagram', 'Friend or family', 'Google search', 'Banner or flyer', 'Facebook'];
@@ -108,5 +108,6 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
     await generateMembershipPdf(m.id);
   }
   console.log('[Gym OS] Demo data created: New Year offer plans + Standard PT, demo terms, 6 enquiries, 6 registrations with mixed payment states.\n');
+  await saveSettings({ ...(await getSettings()), formFields: OFFER_FORM_FIELDS });
   await prisma.$disconnect();
 })().catch((e) => fail((e as Error).message));

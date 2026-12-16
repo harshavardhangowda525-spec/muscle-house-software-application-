@@ -9,7 +9,7 @@ import { paths, safeJoin } from '../env';
 import { ensureUploadOnDisk } from './uploads';
 import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
-import { parseSnapshot } from '@/lib/plan';
+import { parseSnapshot, planTitle } from '@/lib/plan';
 import { parseTerms } from '@/lib/terms-format';
 import { genderLabel, type AppSettings } from '@/lib/settings-schema';
 
@@ -279,9 +279,12 @@ export async function generateMembershipPdf(membershipId: string, adminId?: stri
     ['Plan', snap ? (pt ? `${snap.name} (personal training)` : snap.name) : '—'],
     [pt ? 'Validity' : 'Duration', snap ? durationLabel(snap.duration, snap.durationUnit) : '—'],
     ...(pt && snap?.sessions ? [['PT sessions included', String(snap.sessions)] as [string, string]] : []),
+    ...(snap?.addOns ?? []).flatMap((a) => [
+      ['Add-on package', `${a.name} (personal training) · ${durationLabel(a.duration, a.durationUnit)}${a.sessions ? ` · ${a.sessions} sessions` : ''}`] as [string, string],
+    ]),
     ['Start date', formatDate(m.startDate)],
     ['Expiry date', formatDate(m.expiryDate)],
-    ['Membership price', inr(m.basePricePaise)],
+    [snap?.addOns?.length ? `Price (${planTitle(snap)})` : 'Membership price', inr(m.basePricePaise)],
   ];
   if (m.discountPaise) chargeRows.push(['Discount', '- ' + inr(m.discountPaise)]);
   chargeRows.push(['Registration fee', inr(m.registrationFeePaise)]);
@@ -293,9 +296,10 @@ export async function generateMembershipPdf(membershipId: string, adminId?: stri
   }
   table(doc, chargeRows, ['Final payable amount', inr(m.payableAmountPaise)]);
 
-  if (snap?.conditions?.length) {
+  const conditions = snap ? [...(snap.conditions ?? []), ...(snap.addOns ?? []).flatMap((a) => a.conditions ?? [])] : [];
+  if (conditions.length) {
     sectionTitle(doc, 'Package terms');
-    snap.conditions.forEach((c, i) => {
+    conditions.forEach((c, i) => {
       ensureSpace(doc, 20);
       doc.fillColor(INK).font('Helvetica').fontSize(9.5).text(`${i + 1}.  ${c}`, M, doc.y, { width: A4.w - 2 * M });
       doc.moveDown(0.3);

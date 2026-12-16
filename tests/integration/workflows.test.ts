@@ -18,7 +18,7 @@ import { login, sessionFromToken } from '@/server/auth';
 import { issueKioskToken, verifyKioskToken } from '@/server/tokens';
 import { markDistinct } from '@/server/services/customers';
 import { todayISO, addDays, computeExpiry } from '@/lib/dates';
-import { parseSnapshot } from '@/lib/plan';
+import { parseSnapshot, planTitle } from '@/lib/plan';
 
 const key = () => crypto.randomBytes(16).toString('hex');
 let adminId: string;
@@ -82,9 +82,14 @@ describe('enquiry workflow', () => {
     expect(parseSnapshot(e.interestedPlanSnapshot)?.breakdown.payableAmountPaise).toBe(531000);
   });
 
-  it('refuses to save an enquiry until the published terms are accepted', async () => {
-    await expect(createKioskEnquiry({ wantsPersonalTraining: false, details: details('No Tick'), planId: quarterlyId, acceptTerms: false, submissionKey: key() })).rejects.toMatchObject({ code: 'TERMS_REQUIRED' });
-    await expect(createKioskEnquiry({ wantsPersonalTraining: false, details: details('Stale Terms'), acceptTerms: true, termsVersionId: 'old-version', submissionKey: key() })).rejects.toMatchObject({ code: 'TERMS_CHANGED' });
+  it('saves an enquiry with no terms step; terms are accepted later, when the customer joins', async () => {
+    const e = await createKioskEnquiry({ wantsPersonalTraining: true, details: details('No Terms Step'), planId: quarterlyId, submissionKey: key() });
+    const row = await prisma.enquiry.findUniqueOrThrow({ where: { id: e.enquiryId }, include: { termsAcceptances: true } });
+    expect(row.termsAcceptances).toHaveLength(0);
+    expect((await needsTermsAcceptance(row.customerId)).required).toBe(true);
+    // A stale acceptance from an old kiosk screen is not recorded against the current terms.
+    const stale = await createKioskEnquiry({ wantsPersonalTraining: false, details: details('Stale Terms'), acceptTerms: true, termsVersionId: 'old-version', submissionKey: key() });
+    expect(await prisma.termsAcceptance.count({ where: { enquiryId: stale.enquiryId } })).toBe(0);
   });
 
   it('rejects lookup with a wrong reference or wrong phone without revealing which', async () => {
@@ -374,6 +379,22 @@ describe('client add-ons: requirement enquiry, personal training, mobile-or-refe
     expect(parseSnapshot(m.planSnapshot)).toMatchObject({ category: 'PERSONAL_TRAINING', sessions: 12 });
     expect(m.customer).toMatchObject({ gender: 'FEMALE', emergencyContactRelation: 'Sister' });
     await expect(generateMembershipPdf(m.id)).resolves.toBeTruthy();
+  });
+
+  it('registers a membership and a PT package together: one registration, one combined payment', async () => {
+    const pt = (await prisma.membershipPlan.findFirstOrThrow({ where: { name: 'Standard PT' } })).id;
+    const r = await createKioskRegistration({ details: details('Both Plans'), planId: monthlyId, addOnPlanIds: [pt], startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null);
+    const m = await prisma.membership.findUniqueOrThrow({ where: { id: r.membershipId }, include: { payments: true } });
+    expect(m.payableAmountPaise).toBe(150_000 + 1_200_000);
+    expect(m.payments[0].amountPaise).toBe(1_350_000);
+    expect(m.expiryDate).toBe(computeExpiry(todayISO(), 1, 'MONTHS'));
+    const snap = parseSnapshot(m.planSnapshot);
+    expect(planTitle(snap)).toBe('Monthly + Standard PT');
+    expect((await getPaymentScreen(r.membershipId)).planName).toBe('Monthly + Standard PT');
+    await expect(generateMembershipPdf(m.id)).resolves.toBeTruthy();
+    // Only personal training can be added on top of a membership.
+    await expect(createKioskRegistration({ details: details('Two Members'), planId: monthlyId, addOnPlanIds: [quarterlyId], startDate: todayISO(), acceptTerms: true, termsVersionId: await activeTermsId(), submissionKey: key() }, null))
+      .rejects.toMatchObject({ code: 'VALIDATION' });
   });
 
   it('card or cash at the front desk goes to the staff queue and never activates on its own', async () => {

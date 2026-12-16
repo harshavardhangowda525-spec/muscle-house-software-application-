@@ -5,7 +5,7 @@ import { getSettings } from '@/server/settings';
 import { MEMBERSHIP_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels';
 import { formatDate, formatDateTime, durationLabel } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
-import { parseSnapshot } from '@/lib/plan';
+import { parseSnapshot, planTitle } from '@/lib/plan';
 import { customerFormValues, customerRows } from '@/lib/customer-view';
 import { Card, KV, PageHeader, Pill } from '@/components/admin/ui';
 import { NoteForm, PdfButtons } from '@/components/admin/client';
@@ -27,10 +27,10 @@ export default async function MemberDetail({ params }: { params: { id: string } 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <div className="flex flex-col gap-4">
           {open && <VerifyPanel payment={{ id: open.id, status: open.status, amount: formatINR(open.amountPaise), txn: open.transactionReference, submittedAt: open.submittedAt ? formatDateTime(open.submittedAt) : null, method: open.paymentMethod }}
-            name={c.fullName} reference={m.membershipReference} plan={snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'} start={formatDate(m.startDate)} expiry={formatDate(m.expiryDate)} enquiryRef={m.enquiry?.enquiryReference ?? null} membershipId={m.id} />}
+            name={c.fullName} reference={m.membershipReference} plan={snap ? `${planTitle(snap)} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'} start={formatDate(m.startDate)} expiry={formatDate(m.expiryDate)} enquiryRef={m.enquiry?.enquiryReference ?? null} membershipId={m.id} />}
           <Card title="Membership">
             <KV rows={[
-              ['Plan', snap ? `${snap.name} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'],
+              ['Plan', snap ? `${planTitle(snap)} · ${durationLabel(snap.duration, snap.durationUnit)}` : '—'],
               ['Start date', formatDate(m.startDate)], ['Expiry date', formatDate(m.expiryDate)],
               ['Membership price', formatINR(m.basePricePaise)], ['Discount', m.discountPaise ? '− ' + formatINR(m.discountPaise) : '—'],
               ['Registration fee', formatINR(m.registrationFeePaise)], ['Tax', m.taxPaise ? formatINR(m.taxPaise) : '—'],

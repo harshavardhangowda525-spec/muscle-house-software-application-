@@ -1,5 +1,5 @@
 import { loadDotEnv, fail, flag } from './_common';
-import { OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
+import { OFFER_FORM_FIELDS, OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
 
 /**
  * Loads the Muscle House New Year Fitness Offer (4 membership plans) and the Standard PT
@@ -35,12 +35,23 @@ process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
   const s = await getSettings();
   if (flag('demo-branding') && s.demoMode) {
     // Cloud preview only: keep the online demo showing the current Muscle House branding and offer.
-    const { DEFAULT_SETTINGS } = await import('../src/lib/settings-schema');
-    await saveSettings({ ...s, ...OFFER_SETTINGS, formFields: DEFAULT_SETTINGS.formFields, gymName: 'Muscle House', address: 'Gym & Fitness Center · HSR Layout, Sector 2, Bengaluru', payment: { ...s.payment, payeeName: 'Muscle House' } });
+    await saveSettings({ ...s, ...OFFER_SETTINGS, formFields: OFFER_FORM_FIELDS, gymName: 'Muscle House', address: 'Gym & Fitness Center · HSR Layout, Sector 2, Bengaluru', payment: { ...s.payment, payeeName: 'Muscle House' } });
   } else {
-    await saveSettings({ ...s, promo: s.promo.title ? s.promo : OFFER_SETTINGS.promo });
+    // Earlier offer texts (New Year headline etc.) are replaced only if the owner has not changed them.
+    const OLD_HEADLINES = ['Your fitness. Your new year.', 'Your fitness starts here.', 'Stronger starts today.'];
+    const OLD_MESSAGES = ['Join in a few minutes, tell us what you are looking for, or pick up where you left off.', 'Explore our memberships, register in a few minutes, or pick up where you left off.'];
+    await saveSettings({
+      ...s,
+      // The gym no longer wants the New Year offer banner anywhere on the kiosk.
+      promo: s.promo.title === 'New Year Fitness Offer' ? { title: '', tagline: '' } : s.promo,
+      welcomeHeadline: OLD_HEADLINES.includes(s.welcomeHeadline) ? OFFER_SETTINGS.welcomeHeadline : s.welcomeHeadline,
+      welcomeMessage: OLD_MESSAGES.includes(s.welcomeMessage) ? OFFER_SETTINGS.welcomeMessage : s.welcomeMessage,
+      contactPhone: !s.contactPhone || s.contactPhone === '[Demo phone]' ? OFFER_SETTINGS.contactPhone : s.contactPhone,
+      // The gym asked for email, date of birth, address and start date to be required on the join form.
+      formFields: OFFER_FORM_FIELDS,
+    });
+    console.log(`[Gym OS] Offer banner: ${(await getSettings()).promo.title || 'none'}. Change it any time in Admin → Settings.`);
   }
-  console.log(`[Gym OS] Offer banner: "${(await getSettings()).promo.title}". Change it any time in Admin → Settings.`);
   await prisma.$disconnect();
 })().catch((e) => {
   const msg = (e as Error).message;

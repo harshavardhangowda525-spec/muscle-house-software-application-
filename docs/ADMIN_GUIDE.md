@@ -29,9 +29,10 @@ activity. Five wrong passwords lock an account for 15 minutes.
 
 - Statuses: New enquiry → Interested → Follow-up required → Ready to join → Converted / Closed.
   *Converted* is set automatically when a linked registration's payment is verified.
+- Kiosk enquiries have **no terms step**: the customer accepts the gym terms when they join.
 - **Convert to registration** (staff-assisted): only possible when the customer has accepted the
-  *current* terms. Otherwise ask them to use *Already Enquired* on the kiosk with their mobile number and
-  enquiry reference — they confirm their details, accept updated terms and go straight to payment.
+  *current* terms (e.g. an earlier member). Otherwise ask them to use *Already Enquired* on the kiosk with
+  their mobile number — they confirm their details, accept the terms and go straight to payment.
 - Customers only need their **mobile number** on *Already enquired?*; the reference ID is optional. If
   several customers share a number, the most recent open enquiry or unpaid registration is used — staff
   can always convert the right enquiry from here.
@@ -76,6 +77,9 @@ amount. Inactive plans disappear from the kiosk but remain on historical records
 - **Type**: *Gym membership* or *Personal training*. Personal training packages show in their own
   section on the kiosk with *PT sessions included* and **Package terms** (shown before the gym terms and
   printed on the membership PDF).
+- On the kiosk a customer can take a gym membership **and** a personal training package together: it is
+  one registration with one combined payment (e.g. *3 Months + Standard PT*). The PDF lists both, and the
+  membership runs until the later of the two end dates. PT can also be bought on its own.
 - **New Year offer**: `load-new-year-offer.bat` creates or updates the 1/3/6/12-month offer plans and the
   Standard PT package (₹12,000 · 12 sessions · 22 days). Safe to run again; existing records are not changed.
 
@@ -97,7 +101,7 @@ amount. Inactive plans disappear from the kiosk but remain on historical records
   Use *Generate ₹1 test QR* during installation. Never enter UPI PINs or passwords anywhere.
 - **Registration form fields**: show/require email, gender, date of birth, address, emergency contact
   (name, mobile, relationship), start date.
-- **Kiosk behaviour**: inactivity reset, warning length, auto-return after finishing, whether enquiries require terms.
+- **Kiosk behaviour**: inactivity reset, warning length, auto-return after finishing, and the kiosk form fields. The join form always shows the purchase date (today, read-only).
 - **Minors**: off by default. If enabled, under-age customers must provide guardian name, number and consent.
 - **Backups**: automatic daily backup, hour, how many to keep, external copy folder.
 - **Data retention**: anonymise old enquiry-only customers (preview first; requires typing ANONYMISE).

@@ -10,8 +10,8 @@ import { issueKioskToken } from '../tokens';
 import { createCustomer, updateCustomerDetails } from './customers';
 import { getUsableTerms, needsTermsAcceptance, recordAcceptance } from './terms';
 import { customerDetailsSchema, stripDisabled } from '@/lib/customer-schema';
-import { addDays, ageOn, computeExpiry, isValidISODate, todayISO, type DurationUnit } from '@/lib/dates';
-import { toPlanDTO, snapshotOf, parseSnapshot } from '@/lib/plan';
+import { addDays, ageOn, isValidISODate, todayISO } from '@/lib/dates';
+import { toPlanDTO, snapshotOf, parseSnapshot, planTitle, snapshotExpiry } from '@/lib/plan';
 import { buildUpiUri, isValidPayeeName, isValidVpa } from '@/lib/upi';
 import { isValidMobile, normalizePhone, displayPhone } from '@/lib/phone';
 import type { AppSettings } from '@/lib/settings-schema';
@@ -52,6 +52,8 @@ interface CreateArgs {
   customerId: string;
   enquiryId: string | null;
   planId: string;
+  /** Personal-training packages bought together with a membership plan: one registration, one payment. */
+  addOnPlanIds?: string[];
   startDate: string;
   submissionKey?: string;
   guardian?: { name: string; phone: string } | null;
@@ -61,7 +63,15 @@ async function createMembershipRecord(a: CreateArgs) {
   const plan = await a.tx.membershipPlan.findFirst({ where: { id: a.planId, isActive: true } });
   if (!plan) throw new AppError('That membership plan is no longer available. Please choose another.', 409, 'PLAN_UNAVAILABLE');
   const dto = toPlanDTO(plan);
-  const snap = snapshotOf(dto);
+  const addOnIds = [...new Set(a.addOnPlanIds ?? [])].filter((id) => id !== plan.id);
+  const addOns = addOnIds.length ? (await a.tx.membershipPlan.findMany({ where: { id: { in: addOnIds }, isActive: true } })).map(toPlanDTO) : [];
+  if (addOns.length !== addOnIds.length) throw new AppError('That package is no longer available. Please choose another.', 409, 'PLAN_UNAVAILABLE');
+  if (addOns.some((p) => p.category !== 'PERSONAL_TRAINING') || (addOns.length && dto.category !== 'MEMBERSHIP')) {
+    throw new AppError('Choose one gym membership and, if you like, a personal training package.', 422, 'VALIDATION');
+  }
+  const snap = { ...snapshotOf(dto), ...(addOns.length ? { addOns: addOns.map(snapshotOf) } : {}) };
+  const all = [dto, ...addOns];
+  const sum = (k: keyof typeof dto.breakdown) => all.reduce((n, p) => n + p.breakdown[k], 0);
   const ref = await nextReference(a.tx, 'MEM', a.settings.referencePrefix);
   const m = await a.tx.membership.create({
     data: {
@@ -70,13 +80,13 @@ async function createMembershipRecord(a: CreateArgs) {
       enquiryId: a.enquiryId,
       planId: plan.id,
       planSnapshot: JSON.stringify(snap),
-      basePricePaise: dto.breakdown.basePricePaise,
-      discountPaise: dto.breakdown.discountPaise,
-      registrationFeePaise: dto.breakdown.registrationFeePaise,
-      taxPaise: dto.breakdown.taxPaise,
-      payableAmountPaise: dto.breakdown.payableAmountPaise,
+      basePricePaise: sum('basePricePaise'),
+      discountPaise: sum('discountPaise'),
+      registrationFeePaise: sum('registrationFeePaise'),
+      taxPaise: sum('taxPaise'),
+      payableAmountPaise: sum('payableAmountPaise'),
       startDate: a.startDate,
-      expiryDate: computeExpiry(a.startDate, dto.duration, dto.durationUnit),
+      expiryDate: snapshotExpiry(a.startDate, snap),
       membershipStatus: 'PENDING_PAYMENT',
       guardianName: a.guardian?.name ?? null,
       guardianPhone: a.guardian ? displayPhone(a.guardian.phone) : null,
@@ -98,6 +108,7 @@ export async function createKioskRegistration(input: unknown, continuingEnquiryI
   const v = z.object({
     details: customerDetailsSchema(settings.formFields),
     planId: z.string().min(1),
+    addOnPlanIds: z.array(z.string().min(1)).max(3).optional(),
     startDate: z.string().optional(),
     acceptTerms: z.boolean().default(false),
     termsVersionId: z.string().nullable().optional(),
@@ -134,7 +145,7 @@ export async function createKioskRegistration(input: unknown, continuingEnquiryI
       if (!v.acceptTerms || v.termsVersionId !== terms.id) throw new AppError('Please read and accept the current gym terms to continue.', 422, 'TERMS_REQUIRED');
     }
     const created = await createMembershipRecord({
-      tx, settings, customerId, enquiryId, planId: v.planId, startDate: start, submissionKey: v.submissionKey,
+      tx, settings, customerId, enquiryId, planId: v.planId, addOnPlanIds: v.addOnPlanIds, startDate: start, submissionKey: v.submissionKey,
       guardian: guardianRequired && v.guardian ? { name: v.guardian.name, phone: v.guardian.phone } : null,
     });
     if (v.acceptTerms && v.termsVersionId) {
@@ -158,7 +169,7 @@ export async function getPaymentScreen(membershipId: string) {
   if (pay.mode === 'MERCHANT_QR' && pay.merchantQrFile) {
     qr = { kind: 'MERCHANT', imageUrl: `/api/files/payment-qr/${encodeURIComponent(pay.merchantQrFile)}` };
   } else if (pay.mode === 'UPI_ID' && isValidVpa(pay.upiId) && isValidPayeeName(pay.payeeName)) {
-    const uri = buildUpiUri({ vpa: pay.upiId, payeeName: pay.payeeName, amountPaise: m.payableAmountPaise, note: `${m.membershipReference} ${snap?.name ?? 'Membership'}`, reference: m.membershipReference });
+    const uri = buildUpiUri({ vpa: pay.upiId, payeeName: pay.payeeName, amountPaise: m.payableAmountPaise, note: `${m.membershipReference} ${snap ? planTitle(snap) : 'Membership'}`, reference: m.membershipReference });
     qr = { kind: 'GENERATED', uri, dataUrl: await QRCode.toDataURL(uri, { errorCorrectionLevel: 'M', margin: 1, width: 640 }) };
   } else {
     qr = { kind: 'UNAVAILABLE' };
@@ -166,10 +177,11 @@ export async function getPaymentScreen(membershipId: string) {
   return {
     membershipReference: m.membershipReference,
     firstName: m.customer.fullName.split(' ')[0],
-    planName: snap?.name ?? 'Membership',
+    planName: snap ? planTitle(snap) : 'Membership',
     duration: snap ? { n: snap.duration, unit: snap.durationUnit } : null,
     payablePaise: m.payableAmountPaise,
     gymName: settings.gymName,
+    contactPhone: settings.contactPhone,
     payeeName: pay.payeeName || settings.gymName,
     instructions: pay.instructions,
     status: m.membershipStatus,
@@ -226,7 +238,7 @@ export async function verifyPayment(paymentId: string, input: unknown, adminId: 
     const snap = parseSnapshot(m.planSnapshot);
     // If the requested start date has passed while waiting, start today so the member gets the full period.
     const start = m.startDate < todayISO() ? todayISO() : m.startDate;
-    const expiry = snap ? computeExpiry(start, snap.duration, snap.durationUnit as DurationUnit) : m.expiryDate;
+    const expiry = snap ? snapshotExpiry(start, snap) : m.expiryDate;
     await tx.payment.update({
       where: { id: p.id },
       data: { status: 'VERIFIED', verifiedAt: new Date(), verifiedById: adminId, paymentMethod: v.method, verificationNote: v.note ?? null, transactionReference: v.transactionReference || p.transactionReference },
@@ -274,7 +286,7 @@ export async function correctMembership(id: string, input: unknown, adminId: str
     if (v.startDate && v.startDate !== m.startDate) {
       const snap = parseSnapshot(m.planSnapshot);
       if (!snap) throw new AppError('Plan snapshot missing; cannot recalculate.', 500);
-      const expiry = computeExpiry(v.startDate, snap.duration, snap.durationUnit as DurationUnit);
+      const expiry = snapshotExpiry(v.startDate, snap);
       const status = m.membershipStatus === 'EXPIRED' && expiry >= todayISO() ? 'ACTIVE' : m.membershipStatus;
       await tx.membership.update({ where: { id }, data: { startDate: v.startDate, expiryDate: expiry, membershipStatus: status } });
       changes.push(`start ${m.startDate} → ${v.startDate}, expiry → ${expiry}`);

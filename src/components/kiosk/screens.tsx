@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { formatINR } from '@/lib/money';
@@ -9,6 +9,7 @@ import { isValidMobile } from '@/lib/phone';
 import { FIELD_LABELS, GENDERS, type FieldKey } from '@/lib/settings-schema';
 import type { PlanDTO } from '@/lib/plan';
 import { isPT, type KioskConfig, type Details, type Guardian, type Gender, type Requirement } from './types';
+import { WelcomeScenes } from './scenes';
 import { BigButton, CountUp, Eyebrow, H1, Icon, Screen, Segmented, rise, stagger } from './ui';
 
 const GENDER_OPTIONS = GENDERS.map((g) => ({ value: g.value as Gender, label: g.label }));
@@ -55,26 +56,6 @@ export function offerFacts(cfg: KioskConfig) {
   return { members, pt, minPrice, maxSave };
 }
 
-function Ticker({ cfg }: { cfg: KioskConfig }) {
-  const { members, pt, minPrice, maxSave } = offerFacts(cfg);
-  const items = [
-    cfg.branding.promoTitle,
-    maxSave > 0 ? `Save up to ${formatINR(maxSave)}` : '',
-    ...members.filter((p) => p.badge).map((p) => `${p.badge.replace(/^\+\s*/, '')} on ${durationLabel(p.duration, p.durationUnit).toLowerCase()} membership`),
-    minPrice ? `Memberships from ${formatINR(minPrice)}` : '',
-    ...pt.map((p) => `${p.name}${p.sessions ? ` · ${p.sessions} sessions` : ''} · ${formatINR(p.breakdown.payableAmountPaise)}`),
-  ].filter(Boolean).map((x) => x.toUpperCase());
-  if (!cfg.branding.promoTitle || items.length < 2) return null;
-  const row = items.flatMap((x, i) => [<span key={'t' + i}>{x}</span>, <span key={'s' + i} className="opacity-60">★</span>]);
-  return (
-    <div className="relative -mx-6 -mt-6 mb-1 flex h-11 items-center overflow-hidden bg-gradient-to-r from-gold-deep via-gold to-gold-deep text-gold-ink md:-mx-16 md:-mt-10" aria-hidden="true">
-      <div className="ticker-track gap-10 whitespace-nowrap pl-10 font-display text-xl font-extrabold tracking-[0.08em]">
-        <span className="flex gap-10">{row}</span><span className="flex gap-10">{row}</span>
-      </div>
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ Welcome
 export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: KioskConfig; onJoin: () => void; onEnquire: () => void; onReturning: () => void }) {
   const b = cfg.branding;
@@ -86,9 +67,17 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
     maxSave > 0 ? { icon: 'star', text: `Save up to ${formatINR(maxSave)}` } : null,
     pt[0] ? { icon: 'whistle', text: `Personal training · ${formatINR(pt[0].breakdown.payableAmountPaise)}` } : null,
   ].filter(Boolean) as { icon: string; text: string }[];
+  // The green highlight sits on "Join the gym" by default and slides to whichever option is tapped.
+  const [active, setActive] = useState<'join' | 'enquiry' | 'returning'>('join');
+  const leaving = useRef(false);
+  const cards = [
+    { key: 'join' as const, title: 'Join the gym', sub: 'Choose a plan and register in a few minutes', icon: 'dumbbell', go: onJoin },
+    { key: 'enquiry' as const, title: 'Enquiry', sub: 'Not ready yet? Tell us about your requirements', icon: 'chat', go: onEnquire },
+    { key: 'returning' as const, title: 'Already enquired?', sub: 'Continue with your mobile number', icon: 'history', go: onReturning },
+  ];
   return (
     <Screen className="relative overflow-hidden !py-10 md:!px-16">
-      <Ticker cfg={cfg} />
+      <WelcomeScenes />
       <motion.svg aria-hidden="true" viewBox="0 0 760 760" className="pointer-events-none absolute -right-60 top-6 h-[820px] w-[820px] text-gold opacity-[0.14]"
         animate={{ rotate: 360 }} transition={{ duration: 120, repeat: Infinity, ease: 'linear' }}>
         {[370, 290, 210].map((r, i) => <circle key={r} cx="380" cy="380" r={r} fill="none" stroke="currentColor" strokeWidth={i === 1 ? 1 : 2} strokeDasharray={i === 1 ? '4 14' : undefined} />)}
@@ -109,7 +98,6 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
             <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" /></span>
             Welcome — tap an option to begin
           </motion.div>
-          {b.promoTitle && <motion.div variants={rise} className="gold-text font-display text-3xl font-extrabold uppercase tracking-[0.06em]">{b.promoTitle}</motion.div>}
           <motion.h1 variants={rise} className="font-display text-[68px] font-extrabold uppercase leading-[0.9] md:text-[80px] xl:text-[92px]">
             {words.join(' ')} {last && <span className="lime-text">{last}</span>}
           </motion.h1>
@@ -123,9 +111,16 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
           )}
         </motion.section>
         <motion.nav variants={stagger} initial="hidden" animate="show" aria-label="Choose an option" className="flex flex-col gap-4">
-          <ActionCard primary title="Join the gym" sub="Choose a plan and register in a few minutes" icon="dumbbell" onClick={onJoin} />
-          <ActionCard title="Enquiry" sub="Not ready yet? Tell us about your requirements" icon="chat" onClick={onEnquire} />
-          <ActionCard title="Already enquired?" sub="Continue with your mobile number or reference" icon="history" onClick={onReturning} />
+          {cards.map((c) => (
+            <ActionCard key={c.key} title={c.title} sub={c.sub} icon={c.icon} big={c.key === 'join'} active={active === c.key}
+              onClick={() => {
+                if (leaving.current) return;
+                leaving.current = true;
+                setActive(c.key);
+                // Let the green highlight glide onto the tapped card before the next screen opens.
+                setTimeout(c.go, c.key === active ? 120 : 420);
+              }} />
+          ))}
         </motion.nav>
       </main>
       <footer className="relative flex items-center justify-between text-[13px] text-fog-600">
@@ -136,32 +131,42 @@ export function WelcomeScreen({ cfg, onJoin, onEnquire, onReturning }: { cfg: Ki
   );
 }
 
-function ActionCard({ title, sub, icon, onClick, primary }: { title: string; sub: string; icon: string; onClick: () => void; primary?: boolean }) {
+function ActionCard({ title, sub, icon, onClick, active, big }: { title: string; sub: string; icon: string; onClick: () => void; active: boolean; big?: boolean }) {
   return (
-    <motion.button type="button" onClick={onClick} variants={rise} whileTap={{ scale: 0.97 }} whileHover={{ x: 4 }}
-      className={`group relative flex items-center gap-6 overflow-hidden rounded-[28px] px-8 py-7 text-left ${primary ? 'sheen pulse-ring bg-accent text-ink-950 shadow-[0_24px_60px_-24px_rgb(var(--accent)/0.8)]' : 'glass'}`}>
-      <span className={`flex h-16 w-16 flex-none items-center justify-center rounded-2xl ${primary ? 'bg-ink-950/10' : 'bg-accent/10 text-accent'}`}><Icon name={icon} className="h-9 w-9" stroke={2} /></span>
-      <span className="flex flex-1 flex-col gap-1">
-        <span className={`font-display uppercase leading-none ${primary ? 'text-[42px] font-extrabold' : 'text-[34px] font-bold'}`}>{title}</span>
-        <span className={`text-base ${primary ? 'font-medium' : 'text-fog-500'}`}>{sub}</span>
+    <motion.button type="button" onClick={onClick} variants={rise} whileTap={{ scale: 0.97 }} whileHover={{ x: 4 }} aria-current={active ? 'true' : undefined}
+      className={`group relative flex items-center gap-6 overflow-hidden rounded-[28px] px-8 py-7 text-left transition-colors duration-300 ${active ? 'text-ink-950' : 'glass text-fog-100'}`}>
+      {active && (
+        <motion.span layoutId="welcome-highlight" transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+          className="pulse-ring absolute inset-0 overflow-hidden rounded-[28px] bg-accent shadow-[0_24px_60px_-24px_rgb(var(--accent)/0.8)]">
+          <span className="sheen block h-full w-full" />
+        </motion.span>
+      )}
+      <span className={`relative flex h-16 w-16 flex-none items-center justify-center rounded-2xl transition-colors duration-300 ${active ? 'bg-ink-950/10' : 'bg-accent/10 text-accent'}`}><Icon name={icon} className="h-9 w-9" stroke={2} /></span>
+      <span className="relative flex flex-1 flex-col gap-1">
+        <span className={`font-display uppercase leading-none ${big ? 'text-[42px] font-extrabold' : 'text-[34px] font-bold'}`}>{title}</span>
+        <span className={`text-base transition-colors duration-300 ${active ? 'font-medium' : 'text-fog-500'}`}>{sub}</span>
       </span>
-      <Icon name="next" className={`h-8 w-8 flex-none transition-transform group-active:translate-x-1 ${primary ? '' : 'text-fog-500'}`} stroke={2.5} />
+      <Icon name="next" className={`relative h-8 w-8 flex-none transition-transform group-active:translate-x-1 ${active ? '' : 'text-fog-500'}`} stroke={2.5} />
     </motion.button>
   );
 }
 
 // ------------------------------------------------------------------ Plans (Gym membership plans + Personal training)
-export function PlansScreen({ cfg, mode, selectedId, ptInterested, onSelect, onTogglePT, onContinue, header, notice }: {
-  cfg: KioskConfig; mode: 'join' | 'enquiry' | 'continue'; selectedId: string | null; ptInterested: boolean;
-  onSelect: (p: PlanDTO | null) => void; onTogglePT: () => void; onContinue: () => void; header: React.ReactNode; notice?: React.ReactNode;
+export function PlansScreen({ cfg, mode, selectedId, ptId = null, ptInterested, onSelect, onSelectPT, onTogglePT, onContinue, header, notice }: {
+  cfg: KioskConfig; mode: 'join' | 'enquiry' | 'continue'; selectedId: string | null; ptId?: string | null; ptInterested: boolean;
+  onSelect: (p: PlanDTO | null) => void; onSelectPT?: (p: PlanDTO | null) => void; onTogglePT: () => void; onContinue: () => void; header: React.ReactNode; notice?: React.ReactNode;
 }) {
   const { members, pt } = offerFacts(cfg);
   const enquiry = mode === 'enquiry';
   const selected = cfg.plans.find((p) => p.id === selectedId) ?? null;
+  const selectedPT = cfg.plans.find((p) => p.id === ptId) ?? null;
+  // Joining: one gym membership and/or a personal-training package, paid together.
+  const chosen = [selected, selectedPT].filter(Boolean) as PlanDTO[];
+  const total = chosen.reduce((n, p) => n + p.breakdown.payableAmountPaise, 0);
   const cols = members.length >= 4 ? 'lg:grid-cols-4' : members.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2';
   const summary = enquiry
     ? [selected ? `${selected.name} · ${formatINR(selected.breakdown.payableAmountPaise)}` : 'No plan chosen yet', ptInterested ? 'Personal training' : ''].filter(Boolean).join('  +  ')
-    : selected ? `${selected.name} · ${formatINR(selected.breakdown.payableAmountPaise)}` : 'Tap a plan to select it';
+    : chosen.length ? `${chosen.map((p) => p.name).join('  +  ')} · ${formatINR(total)}` : 'Tap a plan or package to select it';
   return (
     <Screen className="!pb-0">
       {header}
@@ -172,7 +177,7 @@ export function PlansScreen({ cfg, mode, selectedId, ptInterested, onSelect, onT
             {cfg.branding.promoTagline && <p className="text-lg text-fog-300">{cfg.branding.promoTagline}</p>}
           </>
         ) : <H1>{enquiry ? 'Which plan interests you?' : 'Choose your plan'}</H1>}
-        <p className="text-[15px] text-fog-500">{enquiry ? 'Tap the plans you are interested in, then continue — you can also skip this.' : 'Tap a plan to select it, then continue.'} {cfg.branding.membershipCardNote}</p>
+        <p className="text-[15px] text-fog-500">{enquiry ? 'Tap the plans you are interested in, then continue — you can also skip this.' : pt.length ? 'Choose a gym membership, a personal training package, or both — then continue.' : 'Tap a plan to select it, then continue.'} {cfg.branding.membershipCardNote}</p>
       </div>
       {notice}
       {cfg.demoMode && <div className="self-center rounded-lg bg-[#2A2410] px-3 py-1.5 text-[13px] font-semibold tracking-wider text-[#F2D36B]">SAMPLE PRICES</div>}
@@ -187,17 +192,17 @@ export function PlansScreen({ cfg, mode, selectedId, ptInterested, onSelect, onT
             <section className="flex flex-col gap-4">
               <SectionTitle icon="dumbbell" title="Gym membership plans" />
               <motion.div variants={stagger} initial="hidden" animate="show" className={`grid grid-cols-1 gap-5 pt-4 sm:grid-cols-2 ${cols}`}>
-                {members.map((p) => <MembershipCard key={p.id} plan={p} selected={selectedId === p.id} onSelect={() => onSelect(enquiry && selectedId === p.id ? null : p)} />)}
+                {members.map((p) => <MembershipCard key={p.id} plan={p} selected={selectedId === p.id} onSelect={() => onSelect(selectedId === p.id ? null : p)} />)}
               </motion.div>
             </section>
           )}
           {pt.length > 0 && (
             <section className="flex flex-col gap-4 pt-2">
-              <SectionTitle icon="whistle" title="Personal training" note={enquiry ? 'Tap if you would like personal training' : 'One-to-one coaching · includes gym access for the package period'} />
+              <SectionTitle icon="whistle" title="Personal training" note={enquiry ? 'Tap if you would like personal training' : 'Add it to a gym membership, or take it on its own (includes gym access for the package period)'} />
               <motion.div variants={stagger} initial="hidden" animate="show" className="flex flex-col gap-4">
                 {pt.map((p) => (
-                  <PTCard key={p.id} plan={p} selected={enquiry ? ptInterested : selectedId === p.id} enquiry={enquiry}
-                    onSelect={() => (enquiry ? onTogglePT() : onSelect(p))} />
+                  <PTCard key={p.id} plan={p} selected={enquiry ? ptInterested : ptId === p.id} enquiry={enquiry} withMembership={!!selected}
+                    onSelect={() => (enquiry ? onTogglePT() : onSelectPT?.(ptId === p.id ? null : p))} />
                 ))}
               </motion.div>
             </section>
@@ -208,12 +213,12 @@ export function PlansScreen({ cfg, mode, selectedId, ptInterested, onSelect, onT
       <div className="sticky bottom-0 z-10 -mx-6 mt-auto border-t border-white/10 bg-ink-950/80 px-6 py-4 backdrop-blur-xl md:-mx-12 md:px-12">
         <div className="flex items-center justify-between gap-6">
           <div className="flex min-w-0 flex-col">
-            <Eyebrow>{enquiry ? 'Your interest' : 'Selected'}</Eyebrow>
+            <Eyebrow>{enquiry ? 'Your interest' : chosen.length > 1 ? 'Selected · total' : 'Selected'}</Eyebrow>
             <AnimatePresence mode="wait">
               <motion.span key={summary} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="truncate text-xl font-semibold">{summary}</motion.span>
             </AnimatePresence>
           </div>
-          <BigButton onClick={onContinue} disabled={!enquiry && !selected} className="flex-none">
+          <BigButton onClick={onContinue} disabled={!enquiry && !chosen.length} className="flex-none">
             {enquiry && !selected && !ptInterested ? 'Skip & continue' : 'Continue'} <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} />
           </BigButton>
         </div>
@@ -286,7 +291,7 @@ function MembershipCard({ plan, selected, onSelect }: { plan: PlanDTO; selected:
   );
 }
 
-function PTCard({ plan, selected, enquiry, onSelect }: { plan: PlanDTO; selected: boolean; enquiry: boolean; onSelect: () => void }) {
+function PTCard({ plan, selected, enquiry, withMembership, onSelect }: { plan: PlanDTO; selected: boolean; enquiry: boolean; withMembership?: boolean; onSelect: () => void }) {
   const [open, setOpen] = useState(false);
   const b = plan.breakdown;
   const stats = [
@@ -295,35 +300,36 @@ function PTCard({ plan, selected, enquiry, onSelect }: { plan: PlanDTO; selected
     plan.description ? { k: 'Frequency', v: plan.description } : null,
   ].filter(Boolean) as { k: string; v: string }[];
   return (
-    <motion.div variants={rise} className={`glass relative grid gap-6 overflow-hidden rounded-[30px] p-7 lg:grid-cols-[1.05fr_1.3fr_auto] ${selected ? 'ring-lime shadow-[0_30px_70px_-24px_rgb(var(--accent)/0.55)]' : ''}`}>
+    <motion.div variants={rise} className={`glass relative grid gap-8 overflow-hidden rounded-[30px] p-9 lg:grid-cols-[1.1fr_1.2fr_auto] ${selected ? 'ring-lime shadow-[0_30px_70px_-24px_rgb(var(--accent)/0.55)]' : ''}`}>
       <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
       <SelectedTick on={selected} />
       <div className="relative flex flex-col gap-3">
         <Eyebrow className="!text-accent">Personal training package</Eyebrow>
-        <div className="font-display text-[40px] font-extrabold uppercase leading-none">{plan.name}</div>
+        <div className="font-display text-[60px] font-extrabold uppercase leading-none">{plan.name}</div>
         <div className="flex flex-wrap gap-2.5">
           {stats.map((s) => (
             <div key={s.k} className="rounded-2xl border border-white/10 bg-black/25 px-4 py-2.5">
-              <div className="font-display text-[28px] font-extrabold leading-none">{s.v}</div>
+              <div className="font-display text-[34px] font-extrabold leading-none">{s.v}</div>
               <div className="mt-1 text-[12px] font-semibold uppercase tracking-[0.12em] text-fog-500">{s.k}</div>
             </div>
           ))}
         </div>
-        <div className="mt-1 flex items-baseline gap-3">
-          <span className="font-display text-[56px] font-extrabold leading-none lime-text"><CountUp paise={b.payableAmountPaise} /></span>
-          {b.discountPaise > 0 && <span className="text-lg text-fog-600 line-through">{formatINR(wasPaise(plan))}</span>}
+        {b.discountPaise > 0 && <div className="mt-2 text-xl text-fog-600 line-through">{formatINR(wasPaise(plan))}</div>}
+        <div className="flex flex-wrap items-baseline gap-3">
+          <span className="font-display text-[76px] font-extrabold leading-none lime-text"><CountUp paise={b.payableAmountPaise} /><span className="text-[0.4em] text-fog-500">/-</span></span>
+          {b.discountPaise > 0 && <span className="rounded-lg bg-[#7FA82A]/20 px-3 py-1 text-sm font-extrabold uppercase tracking-wide text-[#B7E35A]">Save {formatINR(b.discountPaise)}</span>}
         </div>
         <div className="text-sm text-fog-500">{perMonthText(plan)}</div>
       </div>
-      <ul className="relative grid content-start gap-x-6 gap-y-2.5 sm:grid-cols-2">
+      <ul className="relative flex flex-col content-start gap-3.5">
         {planItems(plan).map((x) => (
-          <li key={x} className="flex gap-2.5 text-[15px] leading-snug text-fog-200"><Icon name="check" className="mt-0.5 h-[18px] w-[18px] flex-none text-accent" stroke={3} />{x}</li>
+          <li key={x} className="flex gap-3 text-[19px] leading-snug text-fog-100"><Icon name="check" className="mt-0.5 h-6 w-6 flex-none text-accent" stroke={3} />{x}</li>
         ))}
       </ul>
       <div className="relative flex flex-col justify-between gap-3 lg:w-[230px]">
         <motion.button type="button" onClick={onSelect} aria-pressed={selected} whileTap={{ scale: 0.96 }}
-          className={`flex h-[64px] items-center justify-center gap-2 rounded-2xl text-lg font-bold ${selected ? 'bg-accent text-ink-950' : 'sheen bg-white/[0.08] text-fog-100'}`}>
-          {selected ? <><Icon name="check" className="h-5 w-5" stroke={3} /> {enquiry ? 'Interested' : 'Selected'}</> : enquiry ? 'I’m interested' : 'Select package'}
+          className={`flex h-[76px] items-center justify-center gap-2 rounded-2xl text-xl font-bold ${selected ? 'bg-accent text-ink-950' : 'sheen bg-white/[0.08] text-fog-100'}`}>
+          {selected ? <><Icon name="check" className="h-5 w-5" stroke={3} /> {enquiry ? 'Interested' : withMembership ? 'Added' : 'Selected'}</> : enquiry ? 'I’m interested' : withMembership ? '+ Add to membership' : 'Select package'}
         </motion.button>
         {plan.conditions.length > 0 && (
           <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/10 text-[15px] font-semibold text-fog-300">
@@ -344,28 +350,36 @@ function PTCard({ plan, selected, enquiry, onSelect }: { plan: PlanDTO; selected
 }
 
 // ------------------------------------------------------------------ Selected plan card (review)
-export function PlanSummary({ plan, onChange }: { plan: PlanDTO | null; onChange?: () => void }) {
-  if (!plan) return null;
-  const b = plan.breakdown;
-  const gold = plan.isFeatured;
+export function PlanSummary({ plans, onChange }: { plans: PlanDTO[]; onChange?: () => void }) {
+  if (!plans.length) return null;
+  const gold = plans.some((p) => p.isFeatured);
+  const total = plans.reduce((n, p) => n + p.breakdown.payableAmountPaise, 0);
   return (
     <motion.aside initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}
       className={`relative flex flex-col gap-4 self-start overflow-hidden rounded-[28px] p-7 ${gold ? 'ring-gold bg-[linear-gradient(165deg,#2C2412,#121110_72%)]' : 'glass ring-lime'}`}>
-      <Eyebrow>Selected {isPT(plan) ? 'package' : 'plan'}</Eyebrow>
-      <div className="font-display text-[42px] font-extrabold uppercase leading-none">{plan.name}</div>
-      {plan.badge && <span className="self-start rounded-lg bg-gold px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-gold-ink">{plan.badge}</span>}
-      <dl className="flex flex-col gap-2.5 text-[15px]">
-        <Row k={isPT(plan) ? 'Validity' : 'Duration'} v={durationLabel(plan.duration, plan.durationUnit)} />
-        {isPT(plan) && plan.sessions ? <Row k="PT sessions" v={String(plan.sessions)} /> : null}
-        <Row k="Price" v={formatINR(b.basePricePaise)} />
-        {b.discountPaise > 0 && <Row k="Offer discount" v={'− ' + formatINR(b.discountPaise)} accent />}
-        {b.registrationFeePaise > 0 && <Row k="Registration fee" v={formatINR(b.registrationFeePaise)} />}
-        {b.taxPaise > 0 && <Row k={`Tax (${plan.taxBasisPoints / 100}%)`} v={formatINR(b.taxPaise)} />}
-      </dl>
+      <Eyebrow>{plans.length > 1 ? 'Your plan + package' : `Selected ${isPT(plans[0]) ? 'package' : 'plan'}`}</Eyebrow>
+      {plans.map((plan, i) => {
+        const b = plan.breakdown;
+        return (
+          <div key={plan.id} className={`flex flex-col gap-3 ${i ? 'border-t border-white/10 pt-4' : ''}`}>
+            <div className="font-display text-[38px] font-extrabold uppercase leading-none">{i > 0 && <span className="text-accent">+ </span>}{plan.name}</div>
+            {plan.badge && <span className="self-start rounded-lg bg-gold px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-gold-ink">{plan.badge}</span>}
+            <dl className="flex flex-col gap-2.5 text-[15px]">
+              <Row k={isPT(plan) ? 'Validity' : 'Duration'} v={durationLabel(plan.duration, plan.durationUnit)} />
+              {isPT(plan) && plan.sessions ? <Row k="PT sessions" v={String(plan.sessions)} /> : null}
+              <Row k="Price" v={formatINR(b.basePricePaise)} />
+              {b.discountPaise > 0 && <Row k="Offer discount" v={'− ' + formatINR(b.discountPaise)} accent />}
+              {b.registrationFeePaise > 0 && <Row k="Registration fee" v={formatINR(b.registrationFeePaise)} />}
+              {b.taxPaise > 0 && <Row k={`Tax (${plan.taxBasisPoints / 100}%)`} v={formatINR(b.taxPaise)} />}
+              {plans.length > 1 && <Row k="Subtotal" v={formatINR(b.payableAmountPaise)} />}
+            </dl>
+          </div>
+        );
+      })}
       <div className="h-px bg-white/10" />
       <div className="flex items-baseline justify-between">
         <span className="text-base font-semibold">Total payable</span>
-        <span className={`font-display text-[46px] font-extrabold leading-none ${gold ? 'gold-text' : 'text-accent'}`}><CountUp paise={b.payableAmountPaise} /></span>
+        <span className={`font-display text-[46px] font-extrabold leading-none ${gold ? 'gold-text' : 'text-accent'}`}><CountUp paise={total} /></span>
       </div>
       {onChange && <button type="button" onClick={onChange} className="flex h-12 items-center justify-center rounded-xl border border-white/10 text-[15px] font-semibold">Change plan</button>}
     </motion.aside>
@@ -500,7 +514,7 @@ function Panel({ title, icon, children, delay = 0 }: { title: string; icon: stri
 }
 
 // ------------------------------------------------------------------ Join step 1: personal details
-const RELATIONS = ['Father', 'Mother', 'Spouse', 'Brother', 'Sister', 'Friend'];
+const RELATIONS = ['Father', 'Mother', 'Spouse', 'Brother', 'Sister', 'Friend', 'Other'];
 
 export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate, guardian, setGuardian, errors }: {
   cfg: KioskConfig; details: Details; setDetails: (d: Details) => void; startDate: string; setStartDate: (s: string) => void;
@@ -515,25 +529,26 @@ export function DetailsForm({ cfg, details, setDetails, startDate, setStartDate,
   return (
     <div className="flex flex-col gap-5">
       <Panel title="Personal details" icon="user">
-        <KField id="fullName" label="Full name" required value={details.fullName} onChange={set('fullName')} error={errors.fullName} autoComplete="name" />
-        <KField id="phone" label="Mobile number" required value={details.phone} onChange={(v) => set('phone')(digits11(v))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
-        {f.email.enabled && <KField id="email" label={FIELD_LABELS.email} required={req('email')} optional={!req('email')} value={details.email} onChange={set('email')} error={errors.email} type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" />}
+        <KField id="fullName" label="Name" required value={details.fullName} onChange={set('fullName')} error={errors.fullName} autoComplete="name" />
+        <KField id="phone" label="Contact number" required value={details.phone} onChange={(v) => set('phone')(digits11(v))} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
+        {f.email.enabled && <KField id="email" label="Email ID" required={req('email')} optional={!req('email')} value={details.email} onChange={set('email')} error={errors.email} type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" />}
+        {f.dateOfBirth.enabled && <KField id="dob" label={FIELD_LABELS.dateOfBirth} required={req('dateOfBirth')} optional={!req('dateOfBirth')} value={details.dateOfBirth} onChange={set('dateOfBirth')} error={errors.dateOfBirth} type="date" max={addDays(today, -1)} min="1920-01-01" />}
+        <KField id="purchaseDate" label="Membership purchased date" required value={formatDate(today)} readOnly />
+        {f.preferredStartDate.enabled && <KField id="start" label={FIELD_LABELS.preferredStartDate} required={req('preferredStartDate')} optional={!req('preferredStartDate')} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} />}
+        {f.address.enabled && <KField id="address" className="md:col-span-2" label={FIELD_LABELS.address} required={req('address')} optional={!req('address')} value={details.address} onChange={set('address')} error={errors.address} autoComplete="street-address" />}
         {f.gender.enabled && (
-          <FieldShell id="gender" label="Gender" required={req('gender')} optional={!req('gender')} error={errors.gender}>
+          <FieldShell id="gender" label="Gender" required={req('gender')} optional={!req('gender')} error={errors.gender} className="md:col-span-2">
             <Segmented id="gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
           </FieldShell>
         )}
-        {f.dateOfBirth.enabled && <KField id="dob" label={FIELD_LABELS.dateOfBirth} required={req('dateOfBirth')} optional={!req('dateOfBirth')} value={details.dateOfBirth} onChange={set('dateOfBirth')} error={errors.dateOfBirth} type="date" max={addDays(today, -1)} min="1920-01-01" />}
-        {f.preferredStartDate.enabled && <KField id="start" label={FIELD_LABELS.preferredStartDate} required={req('preferredStartDate')} optional={!req('preferredStartDate')} value={startDate} onChange={setStartDate} error={errors.startDate} type="date" min={today} max={addDays(today, 90)} />}
-        {f.address.enabled && <KField id="address" className="md:col-span-2" label={FIELD_LABELS.address} required={req('address')} optional={!req('address')} value={details.address} onChange={set('address')} error={errors.address} autoComplete="street-address" />}
       </Panel>
       {emergency && (
-        <Panel title="Emergency contact" icon="users" delay={0.08}>
-          {f.emergencyContactName.enabled && <KField id="ecName" label="Name" required={req('emergencyContactName')} optional={!req('emergencyContactName')} value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} />}
-          {f.emergencyContactPhone.enabled && <KField id="ecPhone" label="Mobile number" required={req('emergencyContactPhone')} optional={!req('emergencyContactPhone')} value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(digits11(v))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" />}
+        <Panel title="Emergency contact (optional)" icon="users" delay={0.08}>
+          {f.emergencyContactName.enabled && <KField id="ecName" label="Contact name" required={req('emergencyContactName')}  value={details.emergencyContactName} onChange={set('emergencyContactName')} error={errors.emergencyContactName} />}
+          {f.emergencyContactPhone.enabled && <KField id="ecPhone" label="Contact number" required={req('emergencyContactPhone')}  value={details.emergencyContactPhone} onChange={(v) => set('emergencyContactPhone')(digits11(v))} error={errors.emergencyContactPhone} type="tel" inputMode="numeric" prefix="+91" />}
           {f.emergencyContactRelation.enabled && (
             <div className="flex flex-col gap-3 md:col-span-2">
-              <KField id="ecRel" label="Relationship" required={req('emergencyContactRelation')} optional={!req('emergencyContactRelation')} value={details.emergencyContactRelation} onChange={(v) => set('emergencyContactRelation')(v.slice(0, 40))} error={errors.emergencyContactRelation} placeholder="e.g. Father" />
+              <KField id="ecRel" label="Relationship" required={req('emergencyContactRelation')}  value={details.emergencyContactRelation} onChange={(v) => set('emergencyContactRelation')(v.slice(0, 40))} error={errors.emergencyContactRelation} placeholder="e.g. Father" />
               <div className="flex flex-wrap gap-2">
                 {RELATIONS.map((r) => (
                   <motion.button key={r} type="button" whileTap={{ scale: 0.94 }} onClick={() => set('emergencyContactRelation')(r)}
@@ -568,25 +583,25 @@ export function RequirementForm({ cfg, details, setDetails, req, setReq, errors 
   const members = cfg.plans.filter((p) => !isPT(p));
   return (
     <Panel title="Your requirement" icon="chat">
-      <KField id="rq-name" label="Name" required value={details.fullName} onChange={(v) => setDetails({ ...details, fullName: v })} error={errors.fullName} autoComplete="name" />
-      <KField id="rq-phone" label="Contact number" required value={details.phone} onChange={(v) => setDetails({ ...details, phone: digits11(v) })} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
-      <KSelect id="rq-plan" label="Gym membership" value={req.planId} onChange={(v) => setReq({ ...req, planId: v })} placeholder="Not decided yet"
+      <KSelect id="rq-plan" label="Select the membership plan" value={req.planId} onChange={(v) => setReq({ ...req, planId: v })} placeholder="Not decided yet"
         options={members.map((p) => ({ value: p.id, label: p.name }))} />
-      <KSelect id="rq-source" label="How did you hear about us?" value={req.leadSource} onChange={(v) => setReq({ ...req, leadSource: v })} placeholder="Choose one"
-        options={cfg.leadSources.map((s) => ({ value: s, label: s }))} />
-      <KField id="rq-date" label="Enquiry date" value={formatDate(todayISO())} readOnly />
-      <FieldShell id="rq-gender" label="Gender" required error={errors.gender}>
-        <Segmented id="rq-gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
-      </FieldShell>
       <FieldShell id="rq-pt" label="Personal training" required error={errors.wantsPT}>
         <Segmented id="rq-pt" value={req.wantsPT} options={[{ value: 'yes', label: 'Yes', icon: 'whistle' }, { value: 'no', label: 'No' }]} onChange={(v) => setReq({ ...req, wantsPT: v })} invalid={!!errors.wantsPT} />
       </FieldShell>
-      <FieldShell id="rq-comments" label="Any comments or requirements" optional error={errors.comments} className="md:col-span-2">
+      <KField id="rq-name" label="Name" required value={details.fullName} onChange={(v) => setDetails({ ...details, fullName: v })} error={errors.fullName} autoComplete="name" />
+      <KField id="rq-phone" label="Mobile number" required value={details.phone} onChange={(v) => setDetails({ ...details, phone: digits11(v) })} error={errors.phone} type="tel" inputMode="numeric" prefix="+91" autoComplete="tel-national" />
+      <KField id="rq-date" label="Date" required value={formatDate(todayISO())} readOnly />
+      <FieldShell id="rq-gender" label="Gender" required error={errors.gender}>
+        <Segmented id="rq-gender" value={details.gender} options={GENDER_OPTIONS} onChange={(v) => setDetails({ ...details, gender: v })} invalid={!!errors.gender} />
+      </FieldShell>
+      <FieldShell id="rq-comments" label="Any comments / any specific requirement" optional error={errors.comments} className="md:col-span-2">
         <textarea id="rq-comments" value={req.comments} onChange={(e) => setReq({ ...req, comments: e.target.value.slice(0, 500) })} rows={2}
           placeholder="e.g. weight loss, evening timings, an injury we should know about"
           className="min-h-[88px] w-full resize-none rounded-[14px] border border-white/10 bg-black/30 px-5 py-4 text-xl text-fog-100 outline-none focus:border-accent" />
         <span className="self-end text-xs text-fog-600">{req.comments.length}/500</span>
       </FieldShell>
+      <KSelect id="rq-source" label="How did you hear about us? (optional)" value={req.leadSource} onChange={(v) => setReq({ ...req, leadSource: v })} placeholder="Choose one"
+        options={cfg.leadSources.map((src) => ({ value: src, label: src }))} />
     </Panel>
   );
 }
@@ -665,6 +680,7 @@ export function ReviewList({ cfg, details, startDate, guardian, onEdit }: { cfg:
   if (f.gender.enabled && details.gender) personal.push(['Gender', GENDERS.find((g) => g.value === details.gender)?.label ?? '']);
   if (f.dateOfBirth.enabled && details.dateOfBirth) personal.push(['Date of birth', formatDate(details.dateOfBirth)]);
   if (f.address.enabled && details.address) personal.push(['Address', details.address]);
+  personal.push(['Purchase date', formatDate(todayISO())]);
   personal.push(['Start date', formatDate(startDate || todayISO())]);
   const emergency: [string, string][] = [];
   if (details.emergencyContactName) emergency.push(['Name', details.emergencyContactName]);
@@ -696,16 +712,16 @@ export function ReviewList({ cfg, details, startDate, guardian, onEdit }: { cfg:
 }
 
 // ------------------------------------------------------------------ Terms
-export function TermsBody({ terms, plan }: { terms: NonNullable<KioskConfig['terms']>; plan?: PlanDTO | null }) {
+export function TermsBody({ terms, plans = [] }: { terms: NonNullable<KioskConfig['terms']>; plans?: PlanDTO[] }) {
   const blocks = useMemo(() => parseTerms(terms.content), [terms.content]);
   return (
     <article className="flex flex-col gap-4 text-[17px] leading-relaxed text-fog-200">
-      {plan && plan.conditions.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent/[0.06] p-5">
+      {plans.filter((p) => p.conditions.length > 0).map((plan) => (
+        <section key={plan.id} className="flex flex-col gap-2 rounded-2xl border border-accent/30 bg-accent/[0.06] p-5">
           <h2 className="text-xl font-bold text-fog-100">{plan.name} — package terms</h2>
           <ol className="flex list-decimal flex-col gap-1.5 pl-6">{plan.conditions.map((c) => <li key={c}>{c}</li>)}</ol>
         </section>
-      )}
+      ))}
       {terms.isDemo && <p className="rounded-xl bg-[#2A2410] p-3 text-[15px] font-semibold text-[#F2D36B]">Demonstration text — not the gym’s official terms.</p>}
       {blocks.map((b, i) =>
         b.type === 'h1' ? <h2 key={i} className="pt-2 text-xl font-bold text-fog-100">{b.text}</h2>

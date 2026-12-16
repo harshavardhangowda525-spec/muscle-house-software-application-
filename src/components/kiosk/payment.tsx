@@ -8,7 +8,7 @@ import { BigButton, Confetti, CountUp, ErrorBanner, Eyebrow, H1, Icon, Modal, Sc
 
 interface PaymentInfo {
   membershipReference: string; firstName: string; planName: string; duration: { n: number; unit: string } | null; payablePaise: number;
-  gymName: string; payeeName: string; instructions: string; status: string; paymentStatus: string; paymentMethod: string;
+  gymName: string; contactPhone: string; payeeName: string; instructions: string; status: string; paymentStatus: string; paymentMethod: string;
   qr: { kind: 'GENERATED'; dataUrl: string; uri: string } | { kind: 'MERCHANT'; imageUrl: string } | { kind: 'UNAVAILABLE' };
 }
 
@@ -225,6 +225,13 @@ export function PaymentScreen({ token, header, onDone, resetSeconds }: { token: 
                   ? <>Please head to the <strong className="text-fog-100">front desk</strong> and pay <strong className="text-fog-100">{formatINR(info.payablePaise)}</strong> by {method === 'CARD' ? 'card' : 'cash'}. Our staff already have your registration — your membership is activated as soon as you pay. Welcome to {info.gymName}!</>
                   : <>We’ve received your payment request of <strong className="text-fog-100">{formatINR(info.payablePaise)}</strong>. Our staff will confirm it shortly and your membership will be activated. Welcome to {info.gymName}!</>}
               </p>
+              {!later && (
+                <div data-testid="thanks-note" className="relative w-full rounded-2xl border border-accent/40 bg-accent/[0.08] px-6 py-4 text-center text-[19px] leading-relaxed text-fog-100">
+                  <strong className="text-accent">Thank you for taking the gym membership at {info.gymName}!</strong><br />
+                  Please show a screenshot of this screen at the front desk
+                  {/\d{10}/.test(info.contactPhone.replace(/\D/g, '')) ? <> or send it to <strong className="whitespace-nowrap text-accent">{info.contactPhone}</strong></> : null}.
+                </div>
+              )}
               <div className="relative rounded-2xl border border-dashed border-white/20 px-8 py-3 text-center">
                 <Eyebrow>Your reference</Eyebrow>
                 <div className="font-display text-[40px] font-extrabold tracking-wide text-accent">{info.membershipReference}</div>

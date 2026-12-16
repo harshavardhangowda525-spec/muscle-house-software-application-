@@ -20,7 +20,10 @@ const EMPTY_GUARDIAN: Guardian = { name: '', phone: '', consent: false };
 interface State {
   screen: ScreenName;
   flow: Flow;
+  /** Join: the gym membership chosen (null if only personal training). */
   plan: PlanDTO | null;
+  /** Join: a personal-training package, on its own or together with the membership. */
+  ptPlan: PlanDTO | null;
   ptInterested: boolean;
   details: Details;
   requirement: Requirement;
@@ -34,7 +37,7 @@ interface State {
 }
 
 const fresh = (): State => ({
-  screen: 'welcome', flow: 'join', plan: null, ptInterested: false, details: { ...EMPTY_DETAILS }, requirement: { ...EMPTY_REQUIREMENT }, startDate: todayISO(),
+  screen: 'welcome', flow: 'join', plan: null, ptPlan: null, ptInterested: false, details: { ...EMPTY_DETAILS }, requirement: { ...EMPTY_REQUIREMENT }, startDate: todayISO(),
   guardian: { ...EMPTY_GUARDIAN }, accepted: false, submissionKey: newSubmissionKey(), continuation: null, paymentToken: null, enquiryResult: null,
 });
 
@@ -120,13 +123,15 @@ export default function KioskApp() {
 
   const terms = cfg.terms;
   const isEnquiry = s.flow === 'enquiry';
-  const enquiryTerms = !!terms || cfg.enquiryRequiresTerms;
-  const termsNeeded = isEnquiry ? enquiryTerms : s.flow === 'continue' ? !!s.continuation?.termsAcceptanceRequired : true;
+  // Enquiries have no terms step (the gym's choice); terms are accepted when the customer joins.
+  const termsNeeded = s.flow === 'continue' ? !!s.continuation?.termsAcceptanceRequired : true;
+  const chosen = [s.plan, s.ptPlan].filter(Boolean) as PlanDTO[];
+  const mainPlan = s.plan ?? s.ptPlan;
   const steps = isEnquiry
-    ? ['Your requirement', ...(enquiryTerms ? ['Terms'] : [])]
+    ? ['Your requirement']
     : ['Plan', 'Personal details', 'Check details', ...(termsNeeded ? ['Terms'] : []), 'Payment'];
   const stepIndex: Record<string, number> = isEnquiry
-    ? { requirement: 1, terms: 2 }
+    ? { requirement: 1 }
     : { plans: 1, details: 2, review: 3, terms: 4, payment: steps.length };
   const cancelLabel = isEnquiry ? 'Cancel enquiry' : 'Cancel registration';
 
@@ -156,22 +161,34 @@ export default function KioskApp() {
       });
       return;
     }
-    if (s.plan) go('details');
+    if (s.plan || s.ptPlan) go('details');
+  }
+
+  /** Bring the first field that needs attention into view, so a tap on Continue never seems to do nothing. */
+  function showFieldErrors(e: FieldErrors) {
+    setErrors(e);
+    const n = Object.keys(e).length;
+    if (!n) return false;
+    setError(n === 1 ? 'Please check the highlighted field.' : `Please check the ${n} highlighted fields.`);
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus({ preventScroll: true });
+    }, 60);
+    return true;
   }
 
   function submitRequirement() {
-    const e = validateRequirement(s.details, s.requirement);
-    setErrors(e);
-    if (Object.keys(e).length) return;
-    if (enquiryTerms) go('terms', { accepted: false });
-    else submitEnquiry();
+    if (showFieldErrors(validateRequirement(s.details, s.requirement))) return;
+    setError(null);
+    submitEnquiry();
   }
 
   function submitDetails() {
     const e = validateDetails(cfg!, s.details, { startDate: s.startDate, requireStart: cfg!.formFields.preferredStartDate.enabled && cfg!.formFields.preferredStartDate.required, guardian: s.guardian });
     const g = guardianNeeded(cfg!, s.details.dateOfBirth);
-    setErrors(e);
-    if (Object.keys(e).length || g === 'not-allowed' || g === 'too-young') return;
+    if (showFieldErrors(e)) return;
+    if (g === 'not-allowed' || g === 'too-young') { setError('Please ask at reception — see the note below the form.'); return; }
     go('review');
   }
 
@@ -212,7 +229,7 @@ export default function KioskApp() {
         body: {
           details: { fullName: s.details.fullName.trim(), phone: s.details.phone.trim(), gender: s.details.gender || undefined },
           planId: r0.planId || null, wantsPersonalTraining: r0.wantsPT === 'yes', leadSource: r0.leadSource || undefined, comments: r0.comments.trim() || undefined,
-          acceptTerms: s.accepted, termsVersionId: s.accepted ? terms?.id ?? null : null, submissionKey: s.submissionKey,
+          submissionKey: s.submissionKey,
         },
       });
       go('enquiryDone', { enquiryResult: r });
@@ -221,13 +238,13 @@ export default function KioskApp() {
   }
 
   async function submitRegistration() {
-    if (busy || !s.plan) return;
+    if (busy || !mainPlan) return;
     setBusy(true); setError(null);
     try {
       const needGuardian = guardianNeeded(cfg!, s.details.dateOfBirth) === 'required';
       const r = await api<{ membershipReference: string; token: string }>('/api/kiosk/registrations', {
         body: {
-          details: payloadDetails(s.details), planId: s.plan.id, startDate: s.startDate,
+          details: payloadDetails(s.details), planId: mainPlan.id, addOnPlanIds: s.plan && s.ptPlan ? [s.ptPlan.id] : [], startDate: s.startDate,
           acceptTerms: s.accepted, termsVersionId: s.accepted ? terms?.id ?? null : null,
           guardian: needGuardian ? { name: s.guardian.name, phone: s.guardian.phone, consent: s.guardian.consent } : null,
           submissionKey: s.submissionKey, continuationToken: s.continuation?.token,
@@ -244,20 +261,20 @@ export default function KioskApp() {
     const plan = cfg!.plans.find((p) => p.id === c.interestedPlanId) ?? null;
     const details = { ...EMPTY_DETAILS, ...Object.fromEntries(Object.entries(c.details).map(([k, v]) => [k, v ?? ''])) } as Details;
     // Straight into the JOIN THE GYM flow, with their details already filled in.
-    go('plans', { flow: 'continue', continuation: c, plan, details });
+    go('plans', { flow: 'continue', continuation: c, plan: plan && !isPT(plan) ? plan : null, ptPlan: plan && isPT(plan) ? plan : null, details, startDate: todayISO() });
   }
 
   // ---------------- Render
   let body: React.ReactNode;
   switch (s.screen) {
     case 'welcome':
-      body = <WelcomeScreen key="welcome" cfg={cfg} onJoin={() => go('plans', { flow: 'join' })} onEnquire={() => go('requirement', { flow: 'enquiry' })} onReturning={() => go('lookup', { flow: 'continue' })} />;
+      body = <WelcomeScreen key="welcome" cfg={cfg} onJoin={() => go('plans', { flow: 'join', startDate: todayISO() })} onEnquire={() => go('requirement', { flow: 'enquiry' })} onReturning={() => go('lookup', { flow: 'continue' })} />;
       break;
 
     case 'plans':
       body = (
-        <PlansScreen key="plans" cfg={cfg} mode={s.flow} selectedId={s.plan?.id ?? null} ptInterested={s.ptInterested}
-          onSelect={(p) => setS((prev) => ({ ...prev, plan: p }))} onTogglePT={() => setS((prev) => ({ ...prev, ptInterested: !prev.ptInterested }))} onContinue={continueFromPlans}
+        <PlansScreen key="plans" cfg={cfg} mode={s.flow} selectedId={s.plan?.id ?? null} ptId={s.ptPlan?.id ?? null} ptInterested={s.ptInterested}
+          onSelect={(p) => setS((prev) => ({ ...prev, plan: p }))} onSelectPT={(p) => setS((prev) => ({ ...prev, ptPlan: p }))} onTogglePT={() => setS((prev) => ({ ...prev, ptInterested: !prev.ptInterested }))} onContinue={continueFromPlans}
           header={header({ back: s.flow === 'continue' ? () => go('lookup') : reset, cancelLabel: s.flow === 'join' ? 'Cancel' : isEnquiry ? cancelLabel : 'Cancel' })}
           notice={<>
             {s.flow === 'continue' && s.continuation && <WelcomeBack c={s.continuation} />}
@@ -274,7 +291,7 @@ export default function KioskApp() {
           <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitRequirement(); }} noValidate>
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div className="flex flex-col gap-1.5">
-                <H1>Tell us about your <span className="lime-text">requirement</span></H1>
+                <H1>Make an <span className="lime-text">enquiry</span></H1>
                 <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
               </div>
               {cfg.plans.length > 0 && (
@@ -286,7 +303,7 @@ export default function KioskApp() {
             </div>
             <RequirementForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} req={s.requirement} setReq={(r) => setS((p) => ({ ...p, requirement: r }))} errors={errors} />
             <div className="mt-auto flex justify-end">
-              <BigButton type="submit" disabled={busy}>{busy ? <Spinner /> : <>Continue <Icon name="next" className="h-[22px] w-[22px]" stroke={2.5} /></>}</BigButton>
+              <BigButton type="submit" disabled={busy}>{busy ? <Spinner /> : <><Icon name="check" className="h-6 w-6" stroke={3} /> Submit enquiry</>}</BigButton>
             </div>
           </form>
           <AnimatePresence>
@@ -309,7 +326,7 @@ export default function KioskApp() {
           <form className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-6" onSubmit={(e) => { e.preventDefault(); submitDetails(); }} noValidate>
             <div className="flex flex-col gap-1.5">
               <Eyebrow className="!text-accent">Join the gym</Eyebrow>
-              <H1>{s.flow === 'continue' ? <>Confirm your <span className="lime-text">details</span></> : <>Your personal <span className="lime-text">details</span></>}</H1>
+              <H1>{s.flow === 'continue' ? <>Confirm your <span className="lime-text">details</span></> : <>Tell us about <span className="lime-text">you</span></>}</H1>
               <p className="text-[17px] text-fog-500">Fields marked <span className="text-accent">*</span> are required. Your information stays on this gym’s computer.</p>
             </div>
             <DetailsForm cfg={cfg} details={s.details} setDetails={(d) => setS((p) => ({ ...p, details: d }))} startDate={s.startDate}
@@ -328,7 +345,7 @@ export default function KioskApp() {
           {header({ back: () => go('details'), cancelLabel })}
           {error && <ErrorBanner message={error} onClose={() => setError(null)} />}
           <div className="grid flex-1 gap-10 lg:grid-cols-[380px_1fr]">
-            <PlanSummary plan={s.plan} onChange={() => go('plans')} />
+            <PlanSummary plans={chosen} onChange={() => go('plans')} />
             <div className="flex flex-col gap-6">
               <H1>Check your <span className="lime-text">details</span></H1>
               <ReviewList cfg={cfg} details={s.details} startDate={s.startDate} guardian={s.guardian} onEdit={() => go('details')} />
@@ -342,10 +359,10 @@ export default function KioskApp() {
       break;
 
     case 'terms': {
-      const blocked = !terms && (!isEnquiry || cfg.enquiryRequiresTerms);
+      const blocked = !terms;
       body = (
         <Screen key="terms" className="!gap-5">
-          {header({ back: () => go(isEnquiry ? 'requirement' : 'review'), cancelLabel })}
+          {header({ back: () => go('review'), cancelLabel })}
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="flex flex-col gap-1.5">
               <H1>Terms &amp; <span className="lime-text">conditions</span></H1>
@@ -363,14 +380,13 @@ export default function KioskApp() {
             <div className="flex flex-1 flex-col gap-5">
               <TermsPending />
               <p className="text-lg text-fog-400">{blocked ? 'Registration is locked until the gym owner publishes the official terms. Please ask at reception — staff can save your interest as an enquiry.' : ''}</p>
-              {isEnquiry && !cfg.enquiryRequiresTerms && <div className="flex justify-end"><BigButton onClick={submitEnquiry} disabled={busy}>{busy ? <Spinner /> : 'Submit enquiry'}</BigButton></div>}
               {blocked && <div className="flex justify-end"><BigButton variant="secondary" onClick={reset}>Back to start</BigButton></div>}
             </div>
           ) : (
             <>
               <div className="relative min-h-0 flex-1">
                 <div ref={scrollTerms.ref} onScroll={scrollTerms.onScroll} className="glass h-full overflow-y-auto rounded-[28px] px-8 py-7" style={{ maxHeight: 'calc(100dvh - 350px)' }} tabIndex={0} aria-label="Terms and conditions text">
-                  <TermsBody terms={terms} plan={isEnquiry ? null : s.plan} />
+                  <TermsBody terms={terms} plans={chosen} />
                 </div>
                 {!scrollTerms.reachedEnd && <div aria-hidden="true" className="pointer-events-none absolute inset-x-px bottom-px h-20 rounded-b-[28px] bg-gradient-to-t from-ink-950/90 to-transparent" />}
               </div>
@@ -379,13 +395,13 @@ export default function KioskApp() {
                   className={`flex flex-1 cursor-pointer items-center gap-4 rounded-2xl py-3.5 pl-3.5 pr-5 text-lg transition-colors ${termsReminder && !s.accepted ? 'border-2 border-[#F0786A] bg-[#2A1714]' : s.accepted ? 'border border-accent/50 bg-accent/[0.07]' : 'glass'}`}>
                   <input type="checkbox" checked={s.accepted} aria-invalid={termsReminder && !s.accepted} aria-describedby={termsReminder && !s.accepted ? 'terms-reminder' : undefined}
                     onChange={(e) => { setS((p) => ({ ...p, accepted: e.target.checked })); if (e.target.checked) setTermsReminder(false); }} className="h-8 w-8 flex-none accent-[rgb(var(--accent))]" />
-                  I have read and accept the gym terms and conditions (v{terms.version}){!isEnquiry && s.plan?.conditions.length ? ' and the package terms' : ''}{!isEnquiry && guardianNeeded(cfg, s.details.dateOfBirth) === 'required' ? ', with my guardian’s consent' : ''}
+                  I have read and accept the gym terms and conditions (v{terms.version}){chosen.some((p) => p.conditions.length) ? ' and the package terms' : ''}{guardianNeeded(cfg, s.details.dateOfBirth) === 'required' ? ', with my guardian’s consent' : ''}
                 </motion.label>
                 <BigButton disabled={busy} onClick={() => {
                   // Terms must be accepted to continue; remind the customer instead of silently blocking.
                   if (!s.accepted) { setTermsReminder(true); return; }
-                  if (isEnquiry) submitEnquiry(); else submitRegistration();
-                }}>{busy ? <Spinner /> : <><Icon name="check" className="h-6 w-6" stroke={3} /> {isEnquiry ? 'Accept & submit' : 'Accept & continue'}</>}</BigButton>
+                  submitRegistration();
+                }}>{busy ? <Spinner /> : <><Icon name="check" className="h-6 w-6" stroke={3} /> Accept &amp; continue</>}</BigButton>
               </div>
               {termsReminder && !s.accepted && (
                 <p id="terms-reminder" role="alert" className="-mt-2 flex items-center gap-2 text-[17px] font-semibold text-[#F59A8F]">
@@ -510,7 +526,7 @@ function EnquiryDone({ r, onDone, seconds }: { r: { enquiryReference: string; fi
 }
 
 function hasEnteredData(s: State) {
-  return !!(s.details.fullName || s.details.phone || s.details.email || s.plan || s.ptInterested || s.continuation);
+  return !!(s.details.fullName || s.details.phone || s.details.email || s.plan || s.ptPlan || s.ptInterested || s.continuation);
 }
 
 function payloadDetails(d: Details) {
