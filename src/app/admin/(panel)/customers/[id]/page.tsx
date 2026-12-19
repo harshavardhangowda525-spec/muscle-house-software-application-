@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { pageAdmin } from '@/server/page-auth';
+import { orNotFound, pageAdmin } from '@/server/page-auth';
 import { getCustomerWithHistory } from '@/server/services/customers';
 import { ENQUIRY_STATUS_LABEL, MEMBERSHIP_STATUS_LABEL } from '@/lib/labels';
 import { formatDate, formatDateTime } from '@/lib/dates';
@@ -7,9 +7,10 @@ import { Card, KV, PageHeader, Pill } from '@/components/admin/ui';
 import { ActionButton, NoteForm } from '@/components/admin/client';
 import { MergeForm } from './merge';
 
-export default async function CustomerPage({ params }: { params: { id: string } }) {
+export default async function CustomerPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await pageAdmin();
-  const c = await getCustomerWithHistory(params.id);
+  const c = await orNotFound(getCustomerWithHistory(params.id));
   return (
     <>
       <PageHeader title={c.fullName} sub={`Customer since ${formatDate(c.createdAt.toISOString().slice(0, 10))}${c.archivedAt ? ' · archived' : ''}`} />

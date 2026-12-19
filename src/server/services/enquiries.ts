@@ -26,8 +26,8 @@ export const kioskEnquirySchema = z.object({
   phone: z.string().trim().refine(isValidMobile, 'Enter a valid 10-digit mobile number').transform(normalizePhone),
   planId: z.string().min(1).nullable().optional(),
   leadSource: z.enum(LEAD_SOURCES).nullable().optional(),
-  gender: z.enum(['MALE', 'FEMALE'], { errorMap: () => ({ message: 'Please choose a gender' }) }),
-  wantsPersonalTraining: z.boolean({ required_error: 'Please choose yes or no', invalid_type_error: 'Please choose yes or no' }),
+  gender: z.enum(['MALE', 'FEMALE'], { error: 'Please choose a gender' }),
+  wantsPersonalTraining: z.boolean({ error: 'Please choose yes or no' }),
   comments: z.string().trim().max(500).optional().transform((v) => (v ? v : undefined)),
   submissionKey,
 });

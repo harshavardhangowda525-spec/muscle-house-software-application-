@@ -5,7 +5,8 @@ import { PAYMENT_STATUS_LABEL, ENQUIRY_STATUS_LABEL } from '@/lib/labels';
 import { formatDateTime } from '@/lib/dates';
 import { Empty, PageHeader, Pagination, TableBox, Td, Th } from '@/components/admin/ui';
 
-export default async function DocumentsPage({ searchParams }: { searchParams: { q?: string; type?: string; page?: string } }) {
+export default async function DocumentsPage(props: { searchParams: Promise<{ q?: string; type?: string; page?: string }> }) {
+  const searchParams = await props.searchParams;
   await pageAdmin();
   const page = Math.max(1, Number(searchParams.page) || 1);
   const res = await listDocuments(searchParams.q?.slice(0, 80), searchParams.type, page);

@@ -13,8 +13,8 @@ export function fail(message: string, status = 400, extra?: Record<string, unkno
   return NextResponse.json({ ok: false, error: message, ...extra }, { status });
 }
 
-export function clientIp(): string {
-  const h = headers();
+export async function clientIp(): Promise<string> {
+  const h = await headers();
   // Set by server.mjs from the real socket address (not client-controlled headers).
   return h.get('x-gymos-client-ip') || '127.0.0.1';
 }

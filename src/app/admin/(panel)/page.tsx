@@ -6,7 +6,8 @@ import { formatDateTime, todayISO, formatDate } from '@/lib/dates';
 import { Card, Empty, PageHeader } from '@/components/admin/ui';
 import { DailyBars, HBar, RevenueBars } from '@/components/admin/charts';
 
-export default async function Overview({ searchParams }: { searchParams: { range?: string; denied?: string } }) {
+export default async function Overview(props: { searchParams: Promise<{ range?: string; denied?: string }> }) {
+  const searchParams = await props.searchParams;
   await pageAdmin();
   const days = searchParams.range === '7' ? 7 : searchParams.range === '90' ? 90 : 30;
   const d = await getDashboard(days);

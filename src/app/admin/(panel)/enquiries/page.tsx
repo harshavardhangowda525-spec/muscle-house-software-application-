@@ -7,7 +7,8 @@ import { formatDateTime, formatDate } from '@/lib/dates';
 import { maskPhone } from '@/lib/phone';
 import { Empty, PageHeader, Pagination, Pill, TableBox, Td, Th } from '@/components/admin/ui';
 
-export default async function EnquiriesPage({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function EnquiriesPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await props.searchParams;
   await pageAdmin();
   const [res, plans, followUps] = await Promise.all([
     listEnquiries(searchParams),

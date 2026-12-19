@@ -4,7 +4,7 @@ import { AppError, notFound } from '../errors';
 import { displayPhone } from '@/lib/phone';
 import type { CustomerDetails } from '@/lib/customer-schema';
 
-function toRow(d: CustomerDetails) {
+function toRow(d: Pick<CustomerDetails, 'fullName' | 'phone'> & Partial<CustomerDetails>) {
   return {
     fullName: d.fullName,
     phone: displayPhone(d.phone),
@@ -24,7 +24,7 @@ function toRow(d: CustomerDetails) {
  * already uses the same mobile number, the new record is flagged for staff review —
  * records are never merged automatically (families often share a number).
  */
-export async function createCustomer(tx: Tx, d: CustomerDetails) {
+export async function createCustomer(tx: Tx, d: Pick<CustomerDetails, 'fullName' | 'phone'> & Partial<CustomerDetails>) {
   const existing = await tx.customer.count({ where: { normalizedPhone: d.phone, archivedAt: null } });
   const c = await tx.customer.create({ data: { ...toRow(d), possibleDuplicate: existing > 0 } });
   if (existing > 0) {

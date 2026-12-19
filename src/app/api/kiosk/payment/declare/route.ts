@@ -6,7 +6,7 @@ import { AppError } from '@/server/errors';
 import { declarePayment } from '@/server/services/memberships';
 
 export const POST = kioskRoute(async (req) => {
-  const rl = rateLimit(`kiosk-declare:${clientIp()}`, 30, 10 * 60 * 1000);
+  const rl = rateLimit(`kiosk-declare:${await clientIp()}`, 30, 10 * 60 * 1000);
   if (!rl.ok) return fail('Too many attempts. Please ask reception.', 429);
   const body = (await readJson(req)) as { token?: string; transactionReference?: string; method?: 'UPI' | 'CARD' | 'CASH' };
   const claim = verifyKioskToken(body.token, 'membership');

@@ -3,7 +3,8 @@ import { prisma } from '@/server/db';
 import { formatDateTime } from '@/lib/dates';
 import { PageHeader, Pagination, TableBox, Td, Th } from '@/components/admin/ui';
 
-export default async function AuditPage({ searchParams }: { searchParams: { page?: string; q?: string } }) {
+export default async function AuditPage(props: { searchParams: Promise<{ page?: string; q?: string }> }) {
+  const searchParams = await props.searchParams;
   await pageAdmin('OWNER');
   const page = Math.max(1, Number(searchParams.page) || 1);
   const q = (searchParams.q ?? '').slice(0, 60).toUpperCase().replace(/\s+/g, '_');

@@ -1,5 +1,36 @@
 # Testing report
 
+## Full system check (December 2026)
+
+Run on a fresh local install (SQLite database in `gym-os-data/`), production build, real browser.
+
+| Suite | Command | Result |
+|---|---|---|
+| Type check | `npm run typecheck` | clean |
+| Lint | `npm run lint` | clean |
+| Unit + integration (real SQLite) | `npm test` | 45 / 45 |
+| Kiosk + admin browser flows | `node tests/e2e/run.mjs` | 11 / 11 |
+| Whole-system check | `node tests/e2e/system-check.mjs` | 42 / 42 |
+| Dependency audit (shipped packages) | `npm audit --omit=dev` | 0 vulnerabilities |
+| Busy-hour load (22 simultaneous submissions + 40 page loads) | — | all saved, unique references, 0 database-lock errors |
+
+`system-check.mjs` opens every admin page as owner and as staff, follows detail links, round-trips
+settings, creates/edits/deactivates a plan, drafts/edits/deletes terms, creates and disables a staff
+account (session ends immediately), creates → downloads → validates → restores a backup (a change made
+after the backup is gone; the app keeps working), signs out, and sends cross-site, unauthenticated,
+forged-cookie, malformed, oversized and path-traversal requests (all refused with 4xx, never a crash).
+Both browser scripts take `GYM_OS_URL`, `GYM_OS_ADMIN_USER` and `GYM_OS_ADMIN_PASSWORD`, and need
+Playwright (`NODE_PATH=$(npm root -g)` when it is installed globally).
+
+Fixed during this check:
+- Security updates: Next.js 14.2.35 → 15.5.31 (14.x had unpatched advisories, including remote code
+  execution on Windows-hosted servers), React 19, Zod 4, adm-zip 0.6.1 (backup files), PostCSS 8.5.35.
+- framer-motion 11 → 12: version 11 froze kiosk screen changes under React 19.
+- Zod 4: an owner-required *Gender* field could be skipped when the field was missing from the request.
+  Fixed, with a regression test (`tests/unit/customer-schema.test.ts`).
+- Opening a link to a record that no longer exists crashed the admin page (HTTP 500); it now shows a
+  "Not found" page.
+
 ## V2 update (client revisions)
 
 | Suite | Result |

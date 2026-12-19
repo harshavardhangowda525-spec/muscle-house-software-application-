@@ -17,7 +17,7 @@ export const planInputSchema = z.object({
   durationUnit: z.enum(['DAYS', 'WEEKS', 'MONTHS', 'YEARS']),
   originalPrice: money,
   finalPrice: money,
-  registrationFee: money.default('0'),
+  registrationFee: money.default(0),
   taxPercent: z.coerce.number().min(0).max(50).default(0),
   facilities: list.default([]),
   services: list.default([]),

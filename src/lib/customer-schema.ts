@@ -21,7 +21,8 @@ export function customerDetailsSchema(fields: AppSettings['formFields']) {
       .transform((v) => (v ? normalizePhone(v) : undefined))
       .refine((v) => !req('emergencyContactPhone') || !!v, 'Emergency contact number is required'),
     emergencyContactRelation: optionalText(40).refine((v) => !req('emergencyContactRelation') || !!v, 'Relationship is required'),
-    gender: z.enum(['MALE', 'FEMALE']).optional().refine((v) => !req('gender') || !!v, 'Please choose a gender'),
+    // .transform() makes the key always parsed, so the 'required' rule also runs when the field is left out.
+    gender: z.enum(['MALE', 'FEMALE']).optional().transform((v) => v).refine((v) => !req('gender') || !!v, 'Please choose a gender'),
   });
 }
 
