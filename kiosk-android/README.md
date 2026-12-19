@@ -5,6 +5,7 @@ kiosk (join, renew, enquiry) from the gym PC over the gym Wi-Fi. Nothing is
 stored on the tablet apart from the PC address and the staff PIN.
 
 - File: `release/MuscleHouseKiosk-v1.0.apk` (about 75 KB)
+- Printable guide for the client: `release/MuscleHouseKiosk-Setup-Guide.pdf` (3 pages)
 - Works on Android 7.0 or newer. A 10-inch tablet is best; phones also work.
 - The gym PC must be on and running Gym OS. The tablet and PC must be on the **same Wi-Fi**.
 
