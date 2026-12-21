@@ -67,5 +67,5 @@ npm run db:seed-demo       # demo data (use a separate GYM_OS_DATA_DIR!)
 npm run test:e2e           # browser acceptance run against a running server
 ```
 
-Stack: Next.js 14 · React 18 · TypeScript · Tailwind CSS · Framer Motion · SQLite · Prisma 5 · PDFKit · qrcode · Zod.
+Stack: Next.js 15 · React 19 · TypeScript · Tailwind CSS · Framer Motion · SQLite · Prisma 5 · PDFKit · qrcode · Zod.
 Fonts (Inter, Barlow Condensed) are bundled locally; the app makes no external network requests at runtime.
