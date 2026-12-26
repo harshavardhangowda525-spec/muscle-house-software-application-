@@ -1,5 +1,19 @@
 # Testing report
 
+## PC release 1.1 (December 2026)
+
+Run on the client zip installed from scratch (the steps `setup.bat` runs), on Linux with a real browser.
+
+| Suite | Result |
+|---|---|
+| Type check, lint | clean |
+| Unit + integration (`npm test`) | 50 / 50 |
+| Kiosk + admin browser flows (`node tests/e2e/run.mjs`) | 16 / 16 |
+| Whole-system check (`node tests/e2e/system-check.mjs`) | 40 / 40 |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+
+Not run: the `.bat` files on Windows, the tablet app on a real tablet, and a real UPI payment.
+
 Environment used for development testing: Linux, Node.js 22, Chromium (Playwright 1.63), production
 build served by `server.mjs`. Windows-specific items and real UPI apps could not be exercised in the
 development environment; they have on-site acceptance tests below.
