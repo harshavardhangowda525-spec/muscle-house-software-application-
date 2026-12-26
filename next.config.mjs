@@ -2,10 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  experimental: {
-    serverComponentsExternalPackages: ['pdfkit', '@prisma/client', 'adm-zip', 'qrcode', 'bcryptjs'],
-    instrumentationHook: true,
-  },
+  serverExternalPackages: ['pdfkit', '@prisma/client', 'adm-zip', 'qrcode', 'bcryptjs'],
   async headers() {
     return [
       {

@@ -1,5 +1,5 @@
 /**
- * Muscle House — New Year Fitness Offer and the Standard Personal Training package,
+ * Muscle House — membership plans and the Standard Personal Training package,
  * exactly as approved by the gym owner. Used by `npm run plans:load-offer` and the demo seed.
  */
 const GYM_FEATURES = ['Strength & cardio training equipment', 'General floor assistance from trainers', 'Locker and shower facilities'];
@@ -13,6 +13,7 @@ export const OFFER_SETTINGS = {
   welcomeMessage: 'Start Strong. Stay Fit. Be Unstoppable.',
   contactPhone: '6363342090',
 };
+export const GYM_IDENTITY = { gymName: 'Muscle House', address: 'Gym & Fitness Center · HSR Layout, Sector 2, Bengaluru' };
 
 export const OFFER_PLANS = [
   { name: '1 Month', duration: 1, durationUnit: 'MONTHS', originalPrice: '3500', finalPrice: '2500', benefits: ['1 month of full gym access', ...GYM_FEATURES] },

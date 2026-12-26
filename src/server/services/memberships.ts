@@ -23,7 +23,7 @@ const MAX_START_AHEAD_DAYS = 90;
 const guardianSchema = z.object({
   name: z.string().trim().min(2).max(80),
   phone: z.string().refine(isValidMobile, 'Enter a valid 10-digit mobile number').transform(normalizePhone),
-  consent: z.literal(true, { errorMap: () => ({ message: 'Guardian consent is required' }) }),
+  consent: z.literal(true, { error: 'Guardian consent is required' }),
 }).nullable().optional();
 
 function validateStartDate(start: string): void {
@@ -227,7 +227,7 @@ export async function verifyPayment(paymentId: string, input: unknown, adminId: 
     method: z.enum(['UPI', 'CASH', 'CARD', 'OTHER']).default('UPI'),
     transactionReference: z.string().trim().max(40).optional(),
     note: z.string().trim().max(500).optional(),
-    confirmReceived: z.literal(true, { errorMap: () => ({ message: 'Confirm you have checked the payment was received' }) }),
+    confirmReceived: z.literal(true, { error: 'Confirm you have checked the payment was received' }),
   }).parse(input);
   return writeTx(async (tx) => {
     const p = await tx.payment.findUnique({ where: { id: paymentId }, include: { membership: true } });

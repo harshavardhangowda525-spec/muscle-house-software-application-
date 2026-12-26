@@ -23,7 +23,7 @@ export async function createKioskEnquiry(input: unknown) {
   const schema = z.object({
     details: enquiryContactSchema,
     planId: z.string().min(1).nullable().optional(),
-    wantsPersonalTraining: z.boolean({ required_error: 'Tell us if you would like personal training', invalid_type_error: 'Tell us if you would like personal training' }),
+    wantsPersonalTraining: z.boolean({ error: 'Tell us if you would like personal training' }),
     leadSource: z.string().trim().max(40).optional().transform((v) => (v ? v : undefined)),
     comments: z.string().trim().max(500, 'Please keep this under 500 characters').optional().transform((v) => (v ? v : undefined)),
     acceptTerms: z.boolean().default(false),

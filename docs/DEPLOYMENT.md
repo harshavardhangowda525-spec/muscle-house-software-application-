@@ -55,8 +55,9 @@ C:\GymOS\gym-os-data\
   config\session.secret      ← signing key (do not share)
 ```
 
-Restrict the folder: right-click `C:\GymOS\gym-os-data` → Properties → Security → remove access for
-users other than the Windows account that runs Gym OS and Administrators.
+Restrict the folder: double-click **`secure-data-folder.bat`** (as the Windows user that runs Gym OS, not as
+administrator). Only that Windows account, Administrators and Windows itself can then open it. The database file
+is not encrypted, so also use a Windows password and turn on BitLocker / Device encryption.
 
 ## 3. Find the reception PC's IP address
 
@@ -133,7 +134,7 @@ Without a trusted certificate, browsers show warnings — do not train staff to 
    existing merchant QR.
 3. **Settings → Registration form fields** → enable only fields the gym genuinely needs.
 4. **Membership plans** → create the real plans and prices. For Muscle House, run
-   **`load-new-year-offer.bat`** (Gym OS can be running) to load the New Year Fitness Offer
+   **`load-muscle-house-plans.bat`** (Gym OS can be running) to load the Muscle House plans
    and the Standard PT package, then check them in *Membership plans*.
 5. **Terms & conditions** → paste the official wording, preview, **Publish**. Until then the kiosk shows
    *"Official gym terms and conditions pending configuration."* and registration is locked.

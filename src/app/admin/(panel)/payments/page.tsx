@@ -10,7 +10,8 @@ import { VerifyPanel } from './verify';
 
 const TABS = [['AWAITING_VERIFICATION', 'Awaiting verification'], ['PENDING', 'Pending payment'], ['REJECTED', 'Rejected'], ['VERIFIED', 'Recently verified']] as const;
 
-export default async function PaymentsPage({ searchParams }: { searchParams: { tab?: string; id?: string } }) {
+export default async function PaymentsPage(props: { searchParams: Promise<{ tab?: string; id?: string }> }) {
+  const searchParams = await props.searchParams;
   await pageAdmin();
   const tab = (TABS.find(([k]) => k === searchParams.tab)?.[0] ?? 'AWAITING_VERIFICATION') as (typeof TABS)[number][0];
   const [rows, counts] = await Promise.all([

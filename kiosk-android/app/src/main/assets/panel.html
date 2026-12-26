@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Muscle House Kiosk</title>
+<style>
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 800; src: url('fonts/barlow-condensed-800.woff2') format('woff2'); }
+  :root {
+    --bg: #0A0B0C; --card: #131518; --field: #17191C; --line: #2A2E33; --text: #F2F3F5; --muted: #9BA1A8;
+    --accent: #C6F432; --ok: #7FD957; --bad: #F59A8F; --warn: #F2C14E;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 17px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  body { display: flex; padding: 32px 16px; overflow-y: auto;
+    background: radial-gradient(900px 500px at 85% -10%, rgba(198,244,50,.10), transparent 60%), var(--bg); }
+  .card { width: 100%; max-width: 560px; margin: auto; background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 32px; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  .logo { width: 52px; height: 52px; border-radius: 14px; background: var(--accent); color: #0A0B0C; display: grid; place-items: center;
+    font: 800 26px 'Barlow Condensed', sans-serif; box-shadow: 0 0 36px rgba(198,244,50,.3); }
+  .brand b { display: block; font: 800 24px 'Barlow Condensed', sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+  .brand span { color: var(--muted); font-size: 14px; }
+  h1 { font: 800 34px/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; margin: 0 0 6px; letter-spacing: .01em; }
+  p { margin: 0 0 18px; color: var(--muted); }
+  label { display: block; font-weight: 600; font-size: 15px; margin: 18px 0 6px; }
+  input[type=text], input[type=password], input[type=tel] { width: 100%; height: 58px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--field); color: var(--text); font-size: 20px; padding: 0 16px; outline: none; }
+  input:focus { border: 2px solid var(--accent); }
+  .hint { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
+  .row { display: flex; gap: 12px; }
+  .row > * { flex: 1; }
+  button { height: 58px; border-radius: 14px; border: 0; font-weight: 700; font-size: 18px; cursor: pointer; padding: 0 20px; }
+  .primary { background: var(--accent); color: #0A0B0C; width: 100%; margin-top: 22px; }
+  .secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .danger { background: transparent; color: var(--bad); border: 1px solid #5a2a24; }
+  button:disabled { opacity: .45; }
+  .status { margin-top: 12px; border-radius: 12px; padding: 12px 14px; font-size: 15px; display: none; }
+  .status.ok { display: block; background: rgba(127,217,87,.12); color: var(--ok); }
+  .status.bad { display: block; background: rgba(245,154,143,.12); color: var(--bad); }
+  .status.busy { display: block; background: rgba(255,255,255,.05); color: var(--muted); }
+  .toggle { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .toggle input { width: 26px; height: 26px; accent-color: var(--accent); margin: 2px 0 0; flex: none; }
+  .toggle b { display: block; font-size: 16px; }
+  .toggle span { color: var(--muted); font-size: 14px; }
+  .center { text-align: center; }
+  .spinner { width: 54px; height: 54px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent); margin: 8px auto 22px; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
+  .pinpad button { background: var(--field); color: var(--text); border: 1px solid var(--line); font-size: 24px; height: 64px; }
+  .dots { display: flex; gap: 12px; justify-content: center; margin: 6px 0 4px; height: 18px; }
+  .dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); }
+  .dots i.on { background: var(--accent); border-color: var(--accent); }
+  .small { font-size: 13px; color: var(--muted); }
+  .addr { font-family: ui-monospace, monospace; color: var(--text); }
+  .linkish { background: none; color: var(--muted); height: auto; font-size: 14px; font-weight: 600; padding: 10px; margin-top: 8px; text-decoration: underline; }
+  section { display: none; }
+  section.on { display: block; }
+  @media (max-width: 480px) { .card { padding: 24px 18px; } h1 { font-size: 28px; } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand"><div class="logo">MH</div><div><b>Muscle House</b><span>Kiosk for the gym tablet</span></div></div>
+
+  <!-- First launch -->
+  <section id="setup">
+    <h1>Set up this tablet</h1>
+    <p>Connect the tablet to the Gym OS system running on the reception PC. The tablet and the PC must be on the same Wi-Fi.</p>
+    <label for="s-addr">Reception PC address</label>
+    <input id="s-addr" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.50">
+    <div class="hint">Shown in the Gym OS window on the PC, after "On the tablet open:". For example 192.168.1.50:3000</div>
+    <button class="secondary" style="width:100%;margin-top:14px" id="s-test">Test connection</button>
+    <div class="status" id="s-status"></div>
+    <label for="s-pin">Staff PIN (4–8 digits)</label>
+    <div class="row">
+      <input id="s-pin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off">
+      <input id="s-pin2" type="password" inputmode="numeric" maxlength="8" placeholder="Repeat PIN" autocomplete="off">
+    </div>
+    <div class="hint">Staff need this PIN to change settings or leave the kiosk. Customers never see it.</div>
+    <button class="primary" id="s-go" disabled>Start the kiosk</button>
+    <div class="status" id="s-err"></div>
+  </section>
+
+  <!-- Checking / reconnecting -->
+  <section id="connecting" class="center">
+    <div class="spinner"></div>
+    <h1>Connecting…</h1>
+    <p>Opening the Muscle House kiosk.</p>
+  </section>
+
+  <section id="offline" class="center">
+    <div class="spinner"></div>
+    <h1>Connecting to the gym system</h1>
+    <p>Please ask at reception. This screen reconnects automatically as soon as the reception PC is available.</p>
+    <div class="status bad" id="o-why" style="text-align:left"></div>
+    <p class="small" style="margin-top:14px">Trying <span class="addr" id="o-addr"></span> every few seconds.</p>
+    <div class="row" style="margin-top:6px">
+      <button class="secondary" id="o-retry">Try now</button>
+      <button class="secondary" id="o-staff">Staff settings</button>
+    </div>
+  </section>
+
+  <!-- Staff PIN -->
+  <section id="pin" class="center">
+    <h1>Staff only</h1>
+    <p>Enter the staff PIN.</p>
+    <div class="dots" id="p-dots"></div>
+    <div class="status" id="p-status"></div>
+    <div class="pinpad" id="p-pad"></div>
+    <button class="linkish" id="p-cancel">Back to the kiosk</button>
+  </section>
+
+  <!-- Staff settings -->
+  <section id="settings">
+    <h1>Kiosk settings</h1>
+    <p>Changes apply as soon as you save.</p>
+    <label for="t-addr">Reception PC address</label>
+    <input id="t-addr" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="secondary" style="width:100%;margin-top:12px" id="t-test">Test connection</button>
+    <div class="status" id="t-status"></div>
+    <div style="margin-top:16px">
+      <label class="toggle"><input type="checkbox" id="t-lock"><div><b>Lock the tablet to this app</b><span>Android asks once to pin the app. Customers cannot leave the kiosk. Turn on "Ask for PIN before unpinning" in the tablet's security settings.</span></div></label>
+      <label class="toggle"><input type="checkbox" id="t-home"><div><b>Open the kiosk when the tablet starts</b><span>Makes the kiosk the tablet's home screen. Android may ask you to choose it once.</span></div></label>
+    </div>
+    <label for="t-pin">New staff PIN <span class="small">(leave blank to keep the current one)</span></label>
+    <input id="t-pin" type="password" inputmode="numeric" maxlength="8" placeholder="4–8 digits" autocomplete="off">
+    <button class="primary" id="t-save">Save and return to the kiosk</button>
+    <div class="status" id="t-err"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="secondary" id="t-back">Back without saving</button>
+      <button class="danger" id="t-exit">Close the app</button>
+    </div>
+    <p class="small center" style="margin-top:16px">Muscle House Kiosk <span id="t-ver"></span> · Infinity Web &amp; Apps</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  // Kiosk = Android bridge. In a normal browser (for previews) a stand-in keeps the page usable.
+  var K = window.Kiosk || {
+    test: function (a) { setTimeout(function () { window.onTest({ ok: /\d+\.\d+\.\d+\.\d+/.test(a), message: /\d+\.\d+\.\d+\.\d+/.test(a) ? 'Connected to http://' + a + ':3000' : 'Could not connect to ' + a + '. Check the address and that Gym OS is running on the PC.' }); }, 600); },
+    finishSetup: function () {}, unlock: function (p) { return p === '1234'; }, pinLocked: function () { return false; },
+    saveSettings: function () {}, backToKiosk: function () {}, retryNow: function () {}, exitApp: function () {}, askPin: function () {}
+  };
+  var $ = function (id) { return document.getElementById(id); };
+  var state = {};
+  var tested = '';
+
+  function show(mode) {
+    ['setup', 'connecting', 'offline', 'pin', 'settings'].forEach(function (m) { $(m).classList.toggle('on', m === mode); });
+  }
+  function status(el, kind, text) { el.className = 'status ' + (kind || ''); el.textContent = text || ''; }
+  function addrOK(a) { return /^(https?:\/\/)?[A-Za-z0-9.-]+(:\d{1,5})?(\/kiosk)?\/?$/i.test(a.trim()); }
+  function pinOK(p) { return /^\d{4,8}$/.test(p); }
+
+  window.render = function (s) {
+    state = s;
+    show(s.mode);
+    if (s.mode === 'offline') { $('o-addr').textContent = s.address; status($('o-why'), s.problem ? 'bad' : '', s.problem); }
+    if (s.mode === 'settings') {
+      $('t-addr').value = s.address.replace(/^http:\/\//, '').replace(/:3000$/, '');
+      $('t-lock').checked = !!s.lock; $('t-home').checked = !!s.home; $('t-pin').value = '';
+      $('t-ver').textContent = 'v' + s.version; status($('t-status')); status($('t-err'));
+    }
+    if (s.mode === 'pin') { pin = ''; drawDots(); status($('p-status')); }
+  };
+
+  // ---- setup
+  function setupReady() {
+    var a = $('s-addr').value.trim(), p = $('s-pin').value, p2 = $('s-pin2').value;
+    $('s-go').disabled = !(tested && tested === a && pinOK(p) && p === p2);
+  }
+  ['s-addr', 's-pin', 's-pin2'].forEach(function (id) { $(id).addEventListener('input', function () {
+    if (id === 's-addr' && $('s-addr').value.trim() !== tested) { tested = ''; status($('s-status')); }
+    setupReady();
+  }); });
+  var testTarget = null;
+  $('s-test').onclick = function () {
+    var a = $('s-addr').value.trim();
+    if (!addrOK(a)) { status($('s-status'), 'bad', 'Enter the PC address, for example 192.168.1.50'); return; }
+    testTarget = 's'; status($('s-status'), 'busy', 'Testing ' + a + ' …'); K.test(a);
+  };
+  window.onTest = function (r) {
+    var box = testTarget === 't' ? $('t-status') : $('s-status');
+    status(box, r.ok ? 'ok' : 'bad', (r.ok ? '✓ ' : '') + r.message);
+    if (testTarget === 's') { tested = r.ok ? $('s-addr').value.trim() : ''; setupReady(); }
+  };
+  $('s-go').onclick = function () {
+    var p = $('s-pin').value;
+    if (p !== $('s-pin2').value) { status($('s-err'), 'bad', 'The two PINs do not match.'); return; }
+    K.finishSetup($('s-addr').value.trim(), p);
+  };
+
+  // ---- offline
+  $('o-retry').onclick = function () { K.retryNow(); };
+  $('o-staff').onclick = function () { K.askPin(); };
+
+  // ---- PIN pad
+  var pin = '';
+  function drawDots() {
+    var n = Math.max(4, pin.length), h = '';
+    for (var i = 0; i < n; i++) h += '<i class="' + (i < pin.length ? 'on' : '') + '"></i>';
+    $('p-dots').innerHTML = h;
+  }
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'OK'];
+  keys.forEach(function (k) {
+    var b = document.createElement('button'); b.textContent = k;
+    if (k === 'OK') { b.style.background = 'var(--accent)'; b.style.color = '#0A0B0C'; b.style.fontSize = '20px'; }
+    if (k === 'Clear') b.style.fontSize = '18px';
+    b.onclick = function () {
+      if (k === 'Clear') pin = '';
+      else if (k === 'OK') {
+        if (K.pinLocked()) { status($('p-status'), 'bad', 'Too many wrong PINs. Wait a minute and try again.'); pin = ''; }
+        else if (!K.unlock(pin)) { status($('p-status'), 'bad', K.pinLocked() ? 'Too many wrong PINs. Wait a minute and try again.' : 'Wrong PIN.'); pin = ''; }
+      } else if (pin.length < 8) { pin += k; status($('p-status')); }
+      drawDots();
+    };
+    $('p-pad').appendChild(b);
+  });
+  $('p-cancel').onclick = function () { K.backToKiosk(); };
+
+  // ---- settings
+  $('t-test').onclick = function () {
+    var a = $('t-addr').value.trim();
+    if (!addrOK(a)) { status($('t-status'), 'bad', 'Enter the PC address, for example 192.168.1.50'); return; }
+    testTarget = 't'; status($('t-status'), 'busy', 'Testing ' + a + ' …'); K.test(a);
+  };
+  $('t-save').onclick = function () {
+    var a = $('t-addr').value.trim(), np = $('t-pin').value;
+    if (!addrOK(a)) { status($('t-err'), 'bad', 'Enter the PC address, for example 192.168.1.50'); return; }
+    if (np && !pinOK(np)) { status($('t-err'), 'bad', 'The new PIN must be 4 to 8 digits.'); return; }
+    K.saveSettings(a, $('t-lock').checked, $('t-home').checked, np);
+  };
+  $('t-back').onclick = function () { K.backToKiosk(); };
+  $('t-exit').onclick = function () { if (confirm('Close the kiosk app? Customers will see the tablet home screen.')) K.exitApp(); };
+
+  if (!window.Kiosk) window.render({ mode: (location.hash || '#setup').slice(1), address: 'http://192.168.1.50:3000', lock: true, home: false, problem: 'No answer from http://192.168.1.50:3000. Check the PC is switched on and Gym OS is running.', version: '1.0' });
+})();
+</script>
+</body>
+</html>

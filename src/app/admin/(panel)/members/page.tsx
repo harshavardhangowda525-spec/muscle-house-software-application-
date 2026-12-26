@@ -8,7 +8,8 @@ import { formatINR } from '@/lib/money';
 import { parseSnapshot, planTitle } from '@/lib/plan';
 import { Empty, PageHeader, Pagination, Pill, TableBox, Td, Th } from '@/components/admin/ui';
 
-export default async function MembersPage({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function MembersPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await props.searchParams;
   await pageAdmin();
   if (searchParams.duplicates === '1') return <Duplicates />;
   const [res, plans] = await Promise.all([listMemberships(searchParams), prisma.membershipPlan.findMany({ orderBy: { displayOrder: 'asc' }, select: { id: true, name: true } })]);

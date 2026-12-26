@@ -106,7 +106,7 @@ const PEOPLE = ['Aarav Demo', 'Diya Sample', 'Kabir Example', 'Isha Testcase', '
     }
     await generateMembershipPdf(m.id);
   }
-  console.log('[Gym OS] Demo data created: New Year offer plans + Standard PT, demo terms, 6 enquiries, 6 registrations with mixed payment states.\n');
+  console.log('[Gym OS] Demo data created: membership plans + Standard PT, demo terms, 6 enquiries, 6 registrations with mixed payment states.\n');
   await saveSettings({ ...(await getSettings()), formFields: OFFER_FORM_FIELDS });
   await prisma.$disconnect();
 })().catch((e) => fail((e as Error).message));

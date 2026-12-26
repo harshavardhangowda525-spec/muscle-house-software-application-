@@ -53,11 +53,16 @@ if errorlevel 3 (
   if errorlevel 1 ( echo [ERROR] Could not create the administrator. Run create-admin.bat later. )
 )
 
+rem First install only: Muscle House name, plans and prices. Skipped when plans already exist.
+call npm run plans:load-offer --silent -- --if-empty
+if errorlevel 1 ( echo [WARN] Plans were not loaded. Run create-admin.bat, then load-muscle-house-plans.bat. )
+
 echo.
 echo ============================================================
 echo   Setup complete.
 echo   Start the system with start-gym-os.bat
 echo   Optional: install-autostart.bat to start it when Windows starts
+echo   Recommended: secure-data-folder.bat to lock the data folder
 echo ============================================================
 echo.
 pause

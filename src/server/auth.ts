@@ -87,7 +87,7 @@ export async function sessionFromToken(token: string | undefined): Promise<Admin
 }
 
 export async function currentAdmin(): Promise<AdminContext | null> {
-  return sessionFromToken(cookies().get(SESSION_COOKIE)?.value);
+  return sessionFromToken((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
 /** Server-side authorization guard for every admin API route and page. */
@@ -99,7 +99,7 @@ export async function requireAdmin(role?: Role): Promise<AdminContext> {
 }
 
 export async function logout(): Promise<void> {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (token) await prisma.adminSession.deleteMany({ where: { tokenHash: hashToken(token) } });
 }
 

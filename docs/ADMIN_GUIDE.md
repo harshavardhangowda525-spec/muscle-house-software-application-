@@ -80,7 +80,7 @@ amount. Inactive plans disappear from the kiosk but remain on historical records
 - On the kiosk a customer can take a gym membership **and** a personal training package together: it is
   one registration with one combined payment (e.g. *3 Months + Standard PT*). The PDF lists both, and the
   membership runs until the later of the two end dates. PT can also be bought on its own.
-- **New Year offer**: `load-new-year-offer.bat` creates or updates the 1/3/6/12-month offer plans and the
+- **Muscle House plans**: `load-muscle-house-plans.bat` creates or updates the 1/3/6/12-month plans and the
   Standard PT package (₹12,000 · 12 sessions · 22 days). Safe to run again; existing records are not changed.
 
 ## Terms & conditions (owner)

@@ -1,19 +1,23 @@
 import { loadDotEnv, fail, flag } from './_common';
-import { OFFER_FORM_FIELDS, OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
+import { GYM_IDENTITY, OFFER_FORM_FIELDS, OFFER_PLANS, OFFER_SETTINGS } from './muscle-house-offer';
 
 /**
- * Loads the Muscle House New Year Fitness Offer (4 membership plans) and the Standard PT
- * package into the database. Safe to run more than once: a plan with the same name is
+ * Loads the Muscle House setup (name, home text, 4 membership plans, Standard PT package,
+ * join-form fields) into the database. Safe to run more than once: a plan with the same name is
  * updated in place (existing registrations keep the price they were registered at).
  * Other plans are left alone; pass --deactivate-others to hide them from the kiosk.
+ * --if-empty does nothing when any plan already exists (used by setup.bat, so re-running
+ * setup for an update never overwrites the owner's own changes).
  * Works while Gym OS is running. The database must already be set up (setup.bat).
  */
 loadDotEnv();
 process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
 (async () => {
   const { prisma } = await import('../src/server/db');
+  const { DEFAULT_SETTINGS } = await import('../src/lib/settings-schema');
   const { getSettings, saveSettings } = await import('../src/server/settings');
   const { createPlan, updatePlan, setPlanActive, reorderPlans } = await import('../src/server/services/plans');
+  if (flag('if-empty') && (await prisma.membershipPlan.count()) > 0) { console.log('[Gym OS] Plans already set up - left as they are.'); await prisma.$disconnect(); return; }
   const owner = await prisma.adminUser.findFirst({ where: { role: 'OWNER', isActive: true } });
   if (!owner) fail('Create the owner account first (create-admin.bat), then run this again.');
 
@@ -38,6 +42,8 @@ process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
   const OLD_MESSAGES = ['Join in a few minutes, tell us what you are looking for, or pick up where you left off.', 'Explore our memberships, register in a few minutes, or pick up where you left off.'];
   await saveSettings({
     ...s,
+    gymName: s.gymName === DEFAULT_SETTINGS.gymName ? GYM_IDENTITY.gymName : s.gymName,
+    address: s.address || GYM_IDENTITY.address,
     // The gym no longer wants the New Year offer banner anywhere on the kiosk.
     promo: s.promo.title === 'New Year Fitness Offer' ? { title: '', tagline: '' } : s.promo,
     welcomeHeadline: OLD_HEADLINES.includes(s.welcomeHeadline) ? OFFER_SETTINGS.welcomeHeadline : s.welcomeHeadline,
@@ -46,7 +52,7 @@ process.env.GYM_OS_DISABLE_SCHEDULER = 'true';
     // The gym asked for email, date of birth, address and start date to be required on the join form.
     formFields: OFFER_FORM_FIELDS,
   });
-  console.log(`[Gym OS] Offer banner: ${(await getSettings()).promo.title || 'none'}. Change it any time in Admin → Settings.`);
+  console.log('[Gym OS] Muscle House name, home text and join form are set. Change them any time in Admin > Settings.');
   await prisma.$disconnect();
 })().catch((e) => {
   const msg = (e as Error).message;

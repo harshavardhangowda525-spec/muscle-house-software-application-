@@ -9,8 +9,6 @@ const optionalText = (max: number) => z.string().trim().max(max).optional().tran
 export function customerDetailsSchema(fields: AppSettings['formFields']) {
   const req = (k: keyof AppSettings['formFields']) => fields[k].enabled && fields[k].required;
   return z.object({
-    gender: z.enum(['MALE', 'FEMALE'], { errorMap: () => ({ message: 'Choose male or female' }) }).optional()
-      .refine((v) => !req('gender') || !!v, 'Choose male or female'),
     fullName: z.string().trim().min(2, 'Enter your full name').max(80, 'Name is too long').regex(/^[\p{L}\p{M} .'-]+$/u, 'Use letters only'),
     phone: z.string().trim().refine(isValidMobile, 'Enter a valid 10-digit mobile number').transform(normalizePhone),
     email: optionalText(120).refine((v) => !v || z.string().email().safeParse(v).success, 'Enter a valid email address')
@@ -23,6 +21,8 @@ export function customerDetailsSchema(fields: AppSettings['formFields']) {
       .transform((v) => (v ? normalizePhone(v) : undefined))
       .refine((v) => !req('emergencyContactPhone') || !!v, 'Emergency contact number is required'),
     emergencyContactRelation: optionalText(40).refine((v) => !req('emergencyContactRelation') || !!v, 'Relationship is required'),
+    // .transform() makes the key always parsed, so the 'required' rule also runs when the field is left out.
+    gender: z.enum(['MALE', 'FEMALE']).optional().transform((v) => v).refine((v) => !req('gender') || !!v, 'Choose male or female'),
   });
 }
 
@@ -50,5 +50,5 @@ export function stripDisabled(d: CustomerDetails, fields: AppSettings['formField
 export const enquiryContactSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter your full name').max(80, 'Name is too long').regex(/^[\p{L}\p{M} .'-]+$/u, 'Use letters only'),
   phone: z.string().trim().refine(isValidMobile, 'Enter a valid 10-digit mobile number').transform(normalizePhone),
-  gender: z.enum(['MALE', 'FEMALE'], { errorMap: () => ({ message: 'Choose male or female' }) }),
+  gender: z.enum(['MALE', 'FEMALE'], { error: 'Choose male or female' }),
 });

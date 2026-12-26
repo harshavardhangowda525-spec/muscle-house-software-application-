@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { pageAdmin } from '@/server/page-auth';
+import { orNotFound, pageAdmin } from '@/server/page-auth';
 import { getMembership } from '@/server/services/memberships';
 import { getSettings } from '@/server/settings';
 import { MEMBERSHIP_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels';
@@ -13,9 +13,10 @@ import { CustomerEditForm } from '../../enquiries/[id]/forms';
 import { MembershipActions } from './actions';
 import { VerifyPanel } from '../../payments/verify';
 
-export default async function MemberDetail({ params }: { params: { id: string } }) {
+export default async function MemberDetail(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await pageAdmin();
-  const [m, settings] = await Promise.all([getMembership(params.id), getSettings()]);
+  const [m, settings] = await Promise.all([orNotFound(getMembership(params.id)), getSettings()]);
   const snap = parseSnapshot(m.planSnapshot);
   const c = m.customer;
   const doc = m.documents.find((d) => d.documentType === 'MEMBERSHIP_REGISTRATION');

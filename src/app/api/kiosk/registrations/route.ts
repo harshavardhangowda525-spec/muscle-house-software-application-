@@ -8,7 +8,7 @@ import { updateDetailsFromKiosk } from '@/server/services/enquiries';
 import { generateInBackground } from '@/server/services/documents';
 
 export const POST = kioskRoute(async (req) => {
-  const rl = rateLimit(`kiosk-write:${clientIp()}`, 30, 10 * 60 * 1000);
+  const rl = rateLimit(`kiosk-write:${await clientIp()}`, 30, 10 * 60 * 1000);
   if (!rl.ok) return fail('Too many submissions from this device. Please ask reception.', 429);
   const body = (await readJson(req)) as Record<string, unknown>;
   let enquiryId: string | null = null;

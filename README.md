@@ -46,7 +46,8 @@ in a data folder you control.
 5. Double-click **`start-gym-os.bat`**. The window shows the address to open on the tablet.
 6. Run **`allow-firewall.bat`** as administrator, and **`install-autostart.bat`** if the client approves auto-start.
 7. Sign in at `/admin`, then configure branding, plans, UPI payment and the **official terms** (registration stays locked until terms are published).
-8. For Muscle House: double-click **`load-new-year-offer.bat`** to load the New Year Fitness Offer plans and the Standard PT package.
+8. `setup.bat` also loads the Muscle House name, plans and prices on a first install (re-load with **`load-muscle-house-plans.bat`**).
+9. Double-click **`secure-data-folder.bat`** so other Windows users cannot open the data folder.
 
 Full instructions: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
@@ -69,7 +70,7 @@ npm run dev                # development server on 0.0.0.0:3000
 npm test                   # unit + integration tests (temporary database)
 npm run build && npm start # production build + LAN server (server.mjs)
 npm run db:seed-demo       # demo data (use a separate GYM_OS_DATA_DIR!)
-npm run plans:load-offer   # load the Muscle House New Year offer + Standard PT (safe to re-run)
+npm run plans:load-offer   # load the Muscle House plans + Standard PT (safe to re-run)
 npm run test:e2e           # browser acceptance run against a running server
 ```
 

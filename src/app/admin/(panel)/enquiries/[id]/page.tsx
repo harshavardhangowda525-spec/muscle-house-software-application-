@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { pageAdmin } from '@/server/page-auth';
+import { orNotFound, pageAdmin } from '@/server/page-auth';
 import { getEnquiry } from '@/server/services/enquiries';
 import { needsTermsAcceptance } from '@/server/services/terms';
 import { listActivePlans } from '@/server/services/plans';
@@ -13,9 +13,10 @@ import { Card, KV, PageHeader, Pill } from '@/components/admin/ui';
 import { ActionButton, NoteForm, PdfButtons } from '@/components/admin/client';
 import { EnquiryControls, CustomerEditForm } from './forms';
 
-export default async function EnquiryDetail({ params }: { params: { id: string } }) {
+export default async function EnquiryDetail(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   await pageAdmin();
-  const [e, plans, settings] = await Promise.all([getEnquiry(params.id), listActivePlans(), getSettings()]);
+  const [e, plans, settings] = await Promise.all([orNotFound(getEnquiry(params.id)), listActivePlans(), getSettings()]);
   const terms = await needsTermsAcceptance(e.customerId);
   const snap = parseSnapshot(e.interestedPlanSnapshot);
   const doc = e.documents.find((d) => d.documentType === 'ENQUIRY_FORM');
